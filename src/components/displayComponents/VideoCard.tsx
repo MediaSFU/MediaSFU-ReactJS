@@ -420,7 +420,7 @@ const VideoCard: React.FC<VideoCardOptions> = ({
           >
             <div style={styles.nameColumn}>
               <span style={{ ...styles.nameText, color: textColor }}>
-                {participant?.name}
+                {participant?.displayName || participant?.name}
               </span>
             </div>
             {showWaveform && (

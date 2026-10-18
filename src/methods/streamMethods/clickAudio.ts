@@ -100,7 +100,6 @@ export const clickAudio = async ({ parameters, audioProcessing }: ClickAudioOpti
     hasAudioPermission,
     audioPaused,
     audioAlreadyOn,
-    audioOnlyRoom,
     recordStarted,
     recordResumed,
     recordPaused,
@@ -145,14 +144,8 @@ export const clickAudio = async ({ parameters, audioProcessing }: ClickAudioOpti
     disconnectSendTransportAudio,
   } = parameters;
 
-  if (audioOnlyRoom) {
-    showAlert?.({
-      message: "You cannot turn on your camera in an audio-only event.",
-      type: "danger",
-      duration: 3000,
-    });
-    return;
-  }
+  // Audio-only rooms exist for the microphone, so audioOnlyRoom never blocks it here (it only blocks cameras, in
+  // clickVideo / switchUserVideo). An early return copied from the camera path used to leave everyone muted.
 
   if (audioAlreadyOn) {
     if (islevel === "2" && (recordStarted || recordResumed)) {

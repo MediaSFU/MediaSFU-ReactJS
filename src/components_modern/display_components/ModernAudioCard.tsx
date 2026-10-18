@@ -433,7 +433,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
           )}
           <div style={avatarWrapperStyle}>
             <ModernMiniCard
-              initials={name}
+              initials={participant?.displayName || name}
               imageSource={imageSource}
               fontSize={28}
               isDarkMode={isDarkMode}
@@ -464,7 +464,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
                     }}
                   />
                 )}
-                <span style={nameStyle}>{name}</span>
+                <span style={nameStyle}>{participant?.displayName || name}</span>
                 <SpeakingWaveform
                   active={showWaveform}
                   barColor={barColor}

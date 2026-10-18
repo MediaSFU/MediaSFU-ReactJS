@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.4.5 — 2026-10-18
+
+- **Readable names on camera-off tiles.** Grid tiles for members with no camera or microphone (mini cards) now show the member's `displayName`, like video and audio cards already do, falling back to the member name. A room creator who set a display name no longer appears to others as their user name.
+
+## 4.4.3 — 2026-10-14
+
+- **Unmute in audio-only rooms.** The microphone could not be turned on in rooms created with `mediaType: "audio"` (it showed a camera message). Audio-only rooms now only block cameras.
+- **Readable names.** Video and audio cards, participant lists and the join notice show a member's `displayName` when the room has one, falling back to the member name.
+- **Waiting rooms for API rooms.** When a room uses a waiting room, a guest joining through the SDK now waits until the host lets them in and then joins by itself; a declined guest or an ended room gets a clear message. No integrator work; progress is published for custom screens (window event `mediasfu:waiting-room`, cancel with `mediasfu:waiting-room-cancel`).
+- New room-create options: `region` (`asia`, `europe`, `us`, `general`), `regionStrict` (refuse instead of placing the room in another region) and `waitRoom`. Servers that do not support them ignore them.
+
 ## 4.4.2 — 2026-10-13
 
 - Fix screen sharing with React 19 when the default screen-audio choice dialog opens. Both ESM and CommonJS builds now use the application's `react-dom/client` renderer instead of bundling a React 18 compatibility wrapper.

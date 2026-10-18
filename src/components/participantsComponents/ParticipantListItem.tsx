@@ -145,8 +145,8 @@ const ParticipantListItem: React.FC<ParticipantListItemOptions> = ({
       <div className="nameContainer" style={{ flex: "4" }}>
         <p className="nameText" style={{ fontSize: "16px" }}>
           {participant.islevel === "2"
-            ? `${participant.name} (host)`
-            : participant.name}
+            ? `${participant.displayName || participant.name} (host)`
+            : participant.displayName || participant.name}
         </p>
       </div>
       {!isBroadcast && (

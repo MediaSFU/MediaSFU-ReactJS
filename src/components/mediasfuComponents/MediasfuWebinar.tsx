@@ -4554,9 +4554,10 @@ const MediasfuWebinar: React.FC<MediasfuWebinarOptions> = ({
           });
         });
 
-        socketDefault.on("personJoined", async ({ name }: { name: string }) => {
+        socketDefault.on("personJoined", async ({ name, displayName }: { name: string; displayName?: string }) => {
           await personJoined({
             name,
+            displayName: displayName || participants.current.find((p) => p.name === name)?.displayName,
             showAlert,
           });
         });

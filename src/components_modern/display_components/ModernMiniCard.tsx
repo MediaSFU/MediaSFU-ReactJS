@@ -23,6 +23,13 @@ import { MediasfuTypography } from '../core/theme/MediasfuTypography';
 import { MediasfuAnimations } from '../core/theme/MediasfuAnimations';
 import { stageCardPropsEqual } from './stageCardMemo';
 
+// Display names can be up to 80 characters; keep the tile readable: up to 12 characters, cut at a word when possible.
+const fitTileLabel = (label: string): string => {
+  if (label.length <= 12) return label;
+  const cut = label.lastIndexOf(' ', 12);
+  return `${(cut >= 4 ? label.slice(0, cut) : label.slice(0, 11)).trimEnd()}…`;
+};
+
 export interface ModernMiniCardOptions extends Partial<MiniCardOptions> {
   /** Initials to display when no image */
   initials?: string;
@@ -218,10 +225,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
   const handleImageLoad = () => setImageLoaded(true);
   const handleClick = () => onClick?.();
 
-  // Display name (truncate to 10 chars like Flutter)
-  const displayName = initials.trim().length > 10 
-    ? initials.trim().substring(0, 10) 
-    : initials.trim();
+  const displayName = fitTileLabel(initials.trim());
 
   // Build the content (image or initials)
   const contentElement = hasImage ? (

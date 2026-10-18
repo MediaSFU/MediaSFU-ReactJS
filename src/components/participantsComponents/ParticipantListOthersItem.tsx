@@ -57,13 +57,13 @@ const ParticipantListOthersItem: React.FC<ParticipantListOthersItemOptions> = ({
         <span className="name-text" style={styles.nameText}>
           {participant.islevel === "2"
             ? participant.name === member
-              ? `${participant.name} (you)`
-              : `${participant.name} (host)`
+              ? `${participant.displayName || participant.name} (you)`
+              : `${participant.displayName || participant.name} (host)`
             : participant.name === member
-            ? `${participant.name} (you)`
+            ? `${participant.displayName || participant.name} (you)`
             : coHost === participant.name
-            ? `${participant.name} (co-host)`
-            : participant.name}
+            ? `${participant.displayName || participant.name} (co-host)`
+            : participant.displayName || participant.name}
         </span>
       </div>
       <div className="icon-container" style={styles.iconContainer}>

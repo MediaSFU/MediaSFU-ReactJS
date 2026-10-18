@@ -342,7 +342,7 @@ export async function addVideosGrid({
         const miniCardComponent = customMiniCard
           ? React.createElement(customMiniCard as any, {
               key: `mini-${participant.id}${themeSuffix}`,
-              initials: participant.name,
+              initials: participant.displayName?.trim() || participant.name,
               fontSize: 20,
               customStyle: {
                 backgroundColor: "transparent",
@@ -353,7 +353,7 @@ export async function addVideosGrid({
           : (
               <MiniCardComponentOverride
                 key={`mini-${participant.id}${themeSuffix}`}
-                initials={participant.name}
+                initials={participant.displayName?.trim() || participant.name}
                 fontSize={20}
                 customStyle={{
                   backgroundColor: "transparent",
@@ -610,7 +610,7 @@ export async function addVideosGrid({
           const miniCardComponent = customMiniCard
             ? React.createElement(customMiniCard as any, {
                 key: `mini-alt-${participant.id}${themeSuffix}`,
-                initials: participant.name,
+                initials: participant.displayName?.trim() || participant.name,
                 fontSize: 20,
                 customStyle: {
                   backgroundColor: "transparent",
@@ -621,7 +621,7 @@ export async function addVideosGrid({
             : (
                 <MiniCardComponentOverride
                   key={`mini-alt-${participant.id}${themeSuffix}`}
-                  initials={participant.name}
+                  initials={participant.displayName?.trim() || participant.name}
                   fontSize={20}
                   customStyle={{
                     backgroundColor: "transparent",

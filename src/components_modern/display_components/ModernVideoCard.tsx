@@ -552,7 +552,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
                   }}
                 />
               )}
-              <span style={nameStyle}>{name}</span>
+              <span style={nameStyle}>{participant?.displayName || name}</span>
               <SpeakingWaveform
                 active={showWaveform}
                 barColor={barColor}

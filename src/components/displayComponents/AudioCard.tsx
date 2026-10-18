@@ -677,7 +677,7 @@ const AudioCard: React.FC<AudioCardOptions> = ({
                     ...(nameTextStyle ?? {}),
                   }}
                 >
-                  {name}
+                  {participant?.displayName || name}
                 </p>
               </div>
               {showWaveform && (

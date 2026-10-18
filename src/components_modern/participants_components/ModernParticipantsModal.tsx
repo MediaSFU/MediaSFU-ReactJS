@@ -431,12 +431,12 @@ export const ModernParticipantsModal: React.FC<ModernParticipantsModalProps> = (
           <div key={participant.id || index} style={participantStyle}>
             <div style={participantInfoStyle}>
               <div style={avatarStyle}>
-                {participant.name?.charAt(0).toUpperCase()}
+                {(participant.displayName || participant.name)?.charAt(0).toUpperCase()}
               </div>
               <span style={nameStyle}>
                 {participant.islevel === '2'
-                  ? `${participant.name} (host)`
-                  : participant.name}
+                  ? `${participant.displayName || participant.name} (host)`
+                  : participant.displayName || participant.name}
                 {participant.islevel === '2' && (
                   <FontAwesomeIcon icon={faCrown} style={{ color: MediasfuColors.warning, fontSize: MediasfuTypography.sizeBodySmall }} />
                 )}

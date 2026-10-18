@@ -374,6 +374,8 @@ import { meetingEnded } from './producers/socketReceiveMethods/meetingEnded';
 import { disconnectUserSelf } from './producers/socketReceiveMethods/disconnectUserSelf';
 import { sessionReplaced } from './producers/socketReceiveMethods/sessionReplaced';
 import { rememberRejoinCredential, readRejoinCredential, forgetRejoinCredential } from './methods/utils/rejoinCredentialStore';
+import { waitForRoomAdmission, WAITING_ROOM_MESSAGE, WAITING_ROOM_DECLINED_MESSAGE } from './methods/utils/waitForRoomAdmission';
+export type { WaitingRoomStatus, WaitForRoomAdmissionOptions, WaitForRoomAdmissionResult } from './methods/utils/waitForRoomAdmission';
 import { receiveMessage } from './producers/socketReceiveMethods/receiveMessage';
 import { meetingTimeRemaining } from './producers/socketReceiveMethods/meetingTimeRemaining';
 import { meetingStillThere } from './producers/socketReceiveMethods/meetingStillThere';
@@ -459,5 +461,7 @@ export {
 
     joinRoomOnMediaSFU, createRoomOnMediaSFU, checkLimitsAndMakeRequest, createResponseJoinRoom,
 
-    sessionReplaced, rememberRejoinCredential, readRejoinCredential, forgetRejoinCredential
+    sessionReplaced, rememberRejoinCredential, readRejoinCredential, forgetRejoinCredential,
+
+    waitForRoomAdmission, WAITING_ROOM_MESSAGE, WAITING_ROOM_DECLINED_MESSAGE
 };

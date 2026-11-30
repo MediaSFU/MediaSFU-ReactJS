@@ -492,8 +492,10 @@ export const ModernEventSettingsModal: React.FC<ModernEventSettingsModalProps> =
 
   return (
     <>
-      <div style={overlayStyle} onClick={onEventSettingsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onEventSettingsClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onEventSettingsClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

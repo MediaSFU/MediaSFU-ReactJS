@@ -30,6 +30,10 @@ export interface TranslationVoiceConfig {
   sttNickName?: string;
   llmNickName?: string;
   ttsNickName?: string;
+  /** STT used for a speaker whose language the main STT cannot transcribe */
+  sttLanguageFallbackNickName?: string;
+  /** TTS used for a language the routed voice has no native voice for */
+  ttsLanguageFallbackNickName?: string;
   sttParams?: Record<string, string | number | boolean>;
   llmParams?: Record<string, string | number | boolean>;
   ttsParams?: Record<string, string | number | boolean>;

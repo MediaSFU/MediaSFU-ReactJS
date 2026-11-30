@@ -159,6 +159,11 @@ export * from './methods/pollsMethods/handleEndPoll';
 
 // Breakout Rooms
 export * from './methods/breakoutRoomsMethods/breakoutRoomUpdated';
+export * from './methods/breakoutRoomsMethods/breakoutTimer';
+export * from './components/breakoutComponents/BreakoutTimerControls';
+
+// Video quality tiers in the server's spelling
+export * from './methods/utils/producer/videoQuality';
 
 // Meeting Timer, Recording, and Waiting Room
 export * from './methods/utils/meetingTimer/startMeetingProgressTimer';

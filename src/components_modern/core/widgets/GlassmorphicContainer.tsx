@@ -13,11 +13,12 @@
  * ```
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { MediasfuColors } from '../theme/MediasfuColors';
 import { MediasfuSpacing } from '../theme/MediasfuSpacing';
 import { MediasfuAnimations } from '../theme/MediasfuAnimations';
 import { injectModernAnimations } from '../../utils/injectAnimations';
+import { ensureMotionStyles, useDialogFocus, useGhostExit } from '../theme/MediasfuMotion';
 
 export interface GlassmorphicContainerProps {
   /** Child content */
@@ -52,6 +53,16 @@ export interface GlassmorphicContainerProps {
   animateOnMount?: boolean;
   /** Animation duration in ms */
   animationDuration?: number;
+  /**
+   * Render as a modal surface: rises in, sinks out after it unmounts, carries
+   * the edge light, and handles focus (moves in, stays in, Escape dismisses,
+   * returns on close). Leave unset for cards and panels.
+   */
+  surface?: 'modal';
+  /** Called on Escape when this is the top modal surface. */
+  onDismiss?: () => void;
+  /** Accessible name for a modal surface. */
+  ariaLabel?: string;
 }
 
 export const GlassmorphicContainer: React.FC<GlassmorphicContainerProps> = ({
@@ -71,8 +82,16 @@ export const GlassmorphicContainer: React.FC<GlassmorphicContainerProps> = ({
   elevation = 1,
   animateOnMount = false,
   animationDuration = MediasfuAnimations.normal,
+  surface,
+  onDismiss,
+  ariaLabel,
 }) => {
   const [isHovered, setIsHovered] = useState(false);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const isModal = surface === 'modal';
+  if (isModal) ensureMotionStyles();
+  useDialogFocus(surfaceRef, isModal, onDismiss);
+  useGhostExit(surfaceRef, isModal);
   const [isMounted, setIsMounted] = useState(!animateOnMount);
 
   // Inject animations on mount
@@ -159,13 +178,16 @@ export const GlassmorphicContainer: React.FC<GlassmorphicContainerProps> = ({
 
   return (
     <div
-      className={className}
+      ref={surfaceRef}
+      className={isModal ? ['ms-surface', className].filter(Boolean).join(' ') : className}
       style={{ ...containerStyle, ...hoverStyles }}
+      aria-modal={isModal || undefined}
+      aria-label={isModal ? ariaLabel : undefined}
       onClick={handleClick}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onKeyDown={onClick ? handleKeyDown : undefined}
-      role={onClick ? 'button' : undefined}
+      role={isModal ? 'dialog' : onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}
     >
       {children}

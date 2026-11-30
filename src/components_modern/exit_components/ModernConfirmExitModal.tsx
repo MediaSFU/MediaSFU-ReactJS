@@ -210,8 +210,10 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onConfirmExitClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onConfirmExitClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onConfirmExitClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

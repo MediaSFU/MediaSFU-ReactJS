@@ -577,6 +577,8 @@ export const ModernPanelistsModal: React.FC<ModernPanelistsModalProps> = ({
 
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onPanelistsClose}
       isDarkMode={isDarkMode}
       borderRadius={isSidebarMode ? 0 : MediasfuBorders.xl}
       blur={enableGlassmorphism && !isSidebarMode ? 20 : 0}
@@ -603,7 +605,7 @@ export const ModernPanelistsModal: React.FC<ModernPanelistsModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onPanelistsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onPanelistsClose} />
       {defaultContent}
     </>
   );

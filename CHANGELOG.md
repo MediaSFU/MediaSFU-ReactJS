@@ -1,8 +1,47 @@
-# Changelog
+## 4.6.0 — 2026-11-29
+
+- **Breakout room timers.** Hosts can give breakout rooms a length when starting them (classic and modern breakout modals: "Timer" before the start; while rooms run, the time left and **+5 min**). The server owns the deadline and ends the rooms itself. Participants see the time left next to their own room in the pagination, "Returning to the main room in 60 seconds" one minute before the end, and "Breakout rooms have ended: time is up" when the timer ends them. The client clock is corrected with the server's clock. New exports: `BreakoutTimerControls`, `BreakoutCountdown`, `useBreakoutCountdown`, and the timer helpers (`getBreakoutTimer`, `subscribeBreakoutTimer`, `breakoutRemainingMs`, `formatBreakoutRemaining`, `setBreakoutTimer`, `clearBreakoutTimer`, `BREAKOUT_DURATION_CHOICES`).
+- **Participants open their own breakout room.** When rooms start, or a participant is moved while they run, their view goes to their room's page instead of staying on the main room. When rooms end, it returns to the first page. A reconnecting host gets their current room back.
+- **The display type survives breakouts.** The meeting's display type is kept when rooms start and restored when they end, including for the host whose own start used to overwrite it.
+- **Room plans are checked with the server's reasons**, for example "ann is in both Room 1 and Room 2" or "Room 1 has more than 2 participants" (`validateBreakoutRooms`). An edit of running rooms may leave a room empty.
+- **Modern UI: modal focus and motion.** Modern modals move focus in when they open, keep Tab inside, close on Esc (the top one only) and return focus when they close. They have a short entrance and exit and a soft edge light. Buttons show keyboard focus rings, press feedback, and a loading state that keeps their width; toasts get a countdown bar. Motion uses transforms and opacity only, pauses when the tab is hidden and is reduced under "reduce motion".
+- **Video quality tiers in any case.** Room parameters match `targetResolution` tiers in any case, so "qnhd" gets the QnHD frame rate, capture size and bitrate. New `normalizeVideoQuality`, `withServerVideoQualities`, `videoQualityRank` and `VIDEO_QUALITY_ORDER` give the spelling the server accepts ("QnHD", "sd", "hd", "fhd", "qhd").
+- **Named share and copy buttons.** The menu's Share Meeting buttons, the Meeting ID and Admin Passcode copy and show buttons, the menu close button and the Share Event buttons now have accessible names (for example "Copy meeting link", "Copy ID", "Copy Passcode", "Show passcode"), so screen readers and test tools can find them. Classic share buttons can be reached with the keyboard (Enter or Space). Custom `shareButtons` accept an optional `label`; without one, the button's `tooltip` is used.
+
+## 4.5.2 — 2026-10-30
+
+- **Background blur and virtual backgrounds on phones.** On phones held upright (Android Chrome, iOS Safari) the processed camera was sized from the track settings, which report landscape, so viewers saw the person stretched sideways. The processed video now follows the frames the camera actually delivers, including when the phone is turned. The segmentation model follows the frame shape.
+- **Softer edges around the person.** The mask is smoothed and lightly feathered, and the blurred background is drawn in place rather than as an enlarged copy, which removes the hard outline around head and hands. Browsers without canvas `filter` support (some iOS Safari versions) now get a real blur instead of an unblurred background.
+
+## 4.5.1 — 2026-10-27
+
+- **Camera bitrates are set by MediaSFU.** The `videoBitrateProfile` option added in 4.5.0 is removed; camera bitrates follow the room's quality tier. Apps that still pass it are unaffected: the value is ignored.
+
+## 4.5.0 — 2026-10-27
+
+- **Leaner camera bitrates.** Rooms now use camera bitrates sized for webcam content at each tier's frame rate (HD 2.25×, FHD 3× the SD ladder instead of 4× and 8×). This lowers bandwidth and cost and holds up better on weak links.
+- **Smarter language pickers.** The translation settings modal groups listener languages by measured quality (natural voice, captions with a basic voice, captions only) and marks speaker languages as supported, beta or not offered. Ratings follow the room's preset, or a custom `{ stt, llm, tts }` stack passed as `languageCapabilityStack`. Apps that build their own pickers get the same helpers from `mediasfu-shared` 1.4.0.
+- **HLS playback failover.** `getHlsPlaybackCandidates(broadcast)` lists a broadcast's URLs in order (CDN, edges, then the origin). `attachPlayback` accepts `fallbackSources`, `onSourceChange` and `onPlaybackError`. A network failure moves to the next URL; a refused token (401/403) is final.
+- Leaving a room no longer throws when the socket disconnect handler mutes a stream that is already gone.
+
+## 4.4.6 — 2026-10-19
+
+- Avoid a redundant ICE restart when the media connection recovers during retry backoff.
+- Use the newly captured microphone track when an earlier audio track has ended, while preserving live muted tracks and camera capture.
+- Allow an explicit microphone retry after a failed send transport instead of trying to resume a producer that has already closed. Recovery does not automatically unmute or request microphone access.
 
 ## 4.4.5 — 2026-10-18
 
 - **Readable names on camera-off tiles.** Grid tiles for members with no camera or microphone (mini cards) now show the member's `displayName`, like video and audio cards already do, falling back to the member name. A room creator who set a display name no longer appears to others as their user name.
+
+## 4.4.4 — 2026-10-17
+
+- Add Fish, Sarvam and xAI provider metadata and room-aware server voice discovery.
+- Preserve neutral and legacy string voices; return explicit empty/unavailable catalogues instead of unrelated or fabricated voice IDs.
+- Support existing explicit per-speaker voice preferences, with provider/model/language validation owned by the server. No client credential/provider bypass.
+- Clear stale selections and ignore late responses; ensure Apply reads the current selected voice and provider.
+
+# Changelog
 
 ## 4.4.3 — 2026-10-14
 

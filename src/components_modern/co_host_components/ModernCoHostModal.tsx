@@ -457,8 +457,10 @@ export const ModernCoHostModal: React.FC<ModernCoHostModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onCoHostClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onCoHostClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onCoHostClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

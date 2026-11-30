@@ -597,6 +597,8 @@ export const ModernRecordingModal: React.FC<ModernRecordingModalProps> = ({
   // Default content for modal mode
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onClose}
       className={contentClassName}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
@@ -620,7 +622,7 @@ export const ModernRecordingModal: React.FC<ModernRecordingModalProps> = ({
     <>
       {/* Backdrop */}
       <div
-        className={overlayClassNames}
+        className={['ms-backdrop', overlayClassNames].filter(Boolean).join(' ')}
         style={overlayStyle}
         onClick={overlayOnClick}
         {...restOverlayProps}

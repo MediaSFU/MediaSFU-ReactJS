@@ -24,3 +24,4 @@ export async function applyAudioProcessing(track: MediaStreamTrack, options?: Au
   if (!Object.keys(selected).length) return;
   await track.applyConstraints({ ...track.getConstraints(), ...selected });
 }
+

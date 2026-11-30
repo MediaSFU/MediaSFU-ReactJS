@@ -28,6 +28,7 @@ import {
   faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import { PaginationOptions } from '../../components/displayComponents/Pagination';
+import { BreakoutCountdown } from '../../components/breakoutComponents/BreakoutTimerControls';
 import { generatePageContent } from '../../consumers/generatePageContent';
 import { MediasfuColors } from '../core/theme/MediasfuColors';
 import { MediasfuSpacing } from '../core/theme/MediasfuSpacing';
@@ -192,6 +193,7 @@ export const ModernPagination: React.FC<ModernPaginationOptions> = ({
           <FontAwesomeIcon icon={faUsers} size="xs" />
           <span>{roomIndex + 1}</span>
           {isUserRoom && <FontAwesomeIcon icon={faStar} size="xs" />}
+          {isUserRoom && <BreakoutCountdown style={{ fontSize: '0.8em' }} />}
           {isHostRoom && <FontAwesomeIcon icon={faLock} size="xs" />}
         </span>
       );

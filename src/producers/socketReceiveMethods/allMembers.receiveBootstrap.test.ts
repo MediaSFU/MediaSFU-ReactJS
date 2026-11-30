@@ -79,4 +79,3 @@ test('an immediately local allMembers target is marked connected exactly once', 
   expect(testState.connectLocalIps).toHaveBeenCalledTimes(1);
   expect(testState.updateMembersReceived).toHaveBeenCalledWith(true);
 });
-

@@ -211,6 +211,12 @@ export const streamSuccessAudio = async ({
     localStream = new MediaStream([localStreamAudio.getAudioTracks()[0]]);
     updateLocalStream(localStream);
   } else {
+    // A closed producer can leave its ended track in the combined stream.
+    // Remove only ended audio references so an explicit retry uses the fresh
+    // capture instead of publishing the old first track again.
+    localStream.getAudioTracks().forEach((track) => {
+      if (track.readyState === "ended") localStream!.removeTrack(track);
+    });
     localStream.addTrack(localStreamAudio.getAudioTracks()[0]);
     updateLocalStream(localStream);
   }

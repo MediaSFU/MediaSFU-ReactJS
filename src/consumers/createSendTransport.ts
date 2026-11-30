@@ -1,5 +1,6 @@
 import { Device, Transport, DtlsParameters } from "mediasoup-client/lib/types";
 import { attachTransportRecovery, clearFailedSendState } from './transportRecovery';
+import { attachRelayFallback, showNetworkBlocked, transportOptionsWithRelay } from './relayFallback';
 import { isOpen, pendingSendTransportCreation, trackSendTransportCreation } from './sendTransportGuard';
 import { Socket } from "socket.io-client";
 import {
@@ -63,7 +64,7 @@ const createLocalSendTransport = async ({
     localSocket.emit(
       "createWebRtcTransport",
       { consumer: false, islevel },
-      async ({ params }: { params: any }) => {
+      async ({ params, ...relayOffer }: { params: any; [key: string]: any }) => {
         if (params && params.error) {
           console.error("Error in local createWebRtcTransport:", params.error);
           return;
@@ -74,7 +75,7 @@ const createLocalSendTransport = async ({
         if (!device) return;
 
         // Create local send transport
-        localProducerTransport = await device.createSendTransport(params);
+        localProducerTransport = await device.createSendTransport(transportOptionsWithRelay(params, relayOffer));
         if (updateLocalProducerTransport) {
           updateLocalProducerTransport(localProducerTransport);
         }
@@ -120,6 +121,8 @@ const createLocalSendTransport = async ({
         const recoveryTransport = localProducerTransport;
         attachTransportRecovery(recoveryTransport, localSocket, () =>
           clearFailedSendState(parameters, recoveryTransport, true));
+        attachRelayFallback(recoveryTransport, localSocket, relayOffer, {
+          direction: 'send', onBlocked: () => showNetworkBlocked(parameters, localSocket) });
 
         // Mark local transport as created
         localTransportCreated = true;
@@ -229,7 +232,7 @@ const createSendTransportNow = async ({
     await new Promise<void>((resolve, reject) => socket.emit(
       "createWebRtcTransport",
       { consumer: false, islevel: islevel },
-      async ({ params }: { params: any }) => {
+      async ({ params, ...relayOffer }: { params: any; [key: string]: any }) => {
         try {
           // Check if there is an error in the response
           if (params && params.error) {
@@ -252,7 +255,8 @@ const createSendTransportNow = async ({
           }
 
           // Create a WebRTC send transport
-          producerTransport = await device.createSendTransport(params);
+          // turn-relay-v1: TURN credentials, when the server offers them, come beside params.
+          producerTransport = await device.createSendTransport(transportOptionsWithRelay(params, relayOffer));
           updateProducerTransport(producerTransport);
 
           // Handle 'connect' event
@@ -297,6 +301,8 @@ const createSendTransportNow = async ({
         );
 
         attachTransportRecovery(producerTransport, socket, () => clearFailedSendState(parameters, producerTransport));
+        attachRelayFallback(producerTransport, socket, relayOffer, {
+          direction: 'send', onBlocked: () => showNetworkBlocked(parameters, socket) });
         // Update transport creation state
           transportCreated = true;
           parameters = parameters.getUpdatedAllParams();

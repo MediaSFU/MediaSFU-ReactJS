@@ -340,7 +340,7 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
       <div style={infoRowStyle}>
         <span style={infoValueStyle}>{roomName}</span>
         <ModernTooltip message="Copy ID" isDarkMode={isDarkMode} position="top">
-          <button style={copyButtonStyle} onClick={handleCopyId}>
+          <button type="button" aria-label="Copy ID" style={copyButtonStyle} onClick={handleCopyId}>
             <FontAwesomeIcon icon={copiedId ? faCheck : faCopy} />
           </button>
         </ModernTooltip>
@@ -375,12 +375,18 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
         </span>
         <div style={{ display: 'flex', gap: MediasfuSpacing.xs }}>
           <ModernTooltip message={showPasscode ? "Hide" : "Show"} isDarkMode={isDarkMode} position="top">
-            <button style={copyButtonStyle} onClick={() => setShowPasscode(!showPasscode)}>
+            <button
+              type="button"
+              aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+              aria-pressed={showPasscode}
+              style={copyButtonStyle}
+              onClick={() => setShowPasscode(!showPasscode)}
+            >
               <FontAwesomeIcon icon={showPasscode ? faEyeSlash : faEye} />
             </button>
           </ModernTooltip>
           <ModernTooltip message="Copy Passcode" isDarkMode={isDarkMode} position="top">
-            <button style={copyButtonStyle} onClick={handleCopyPasscode}>
+            <button type="button" aria-label="Copy Passcode" style={copyButtonStyle} onClick={handleCopyPasscode}>
               <FontAwesomeIcon icon={copiedPasscode ? faCheck : faCopy} />
             </button>
           </ModernTooltip>
@@ -405,7 +411,8 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
         {shareButtonsList.map((button, index) => {
           const buttonColor = button.color || MediasfuColors.primary;
           const iconColor = button.iconColor || 'currentColor';
-          const tooltipMessage = button.tooltip || shareTooltips[index] || 'Share';
+          const tooltipMessage = button.tooltip || button.label || shareTooltips[index] || 'Share';
+          const accessibleName = button.label || tooltipMessage;
           return (
             <ModernTooltip
               key={index}
@@ -414,6 +421,8 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
               position="top"
             >
               <button
+                type="button"
+                aria-label={accessibleName}
                 style={socialButtonStyle(buttonColor)}
                 onClick={() => handleShare(button)}
               >
@@ -528,6 +537,8 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
           <span style={{ flex: 1 }}>{title || 'Menu'}</span>
           {/* Close button */}
           <button
+            type="button"
+            aria-label="Close menu"
             onClick={onClose}
             style={{
               display: 'flex',
@@ -657,7 +668,7 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
         <FontAwesomeIcon icon={faBars} />
         {title || 'Menu'}
       </h2>
-      <button style={closeButtonStyle} onClick={onClose}>
+      <button type="button" aria-label="Close menu" style={closeButtonStyle} onClick={onClose}>
         <FontAwesomeIcon icon={faTimes} size="lg" />
       </button>
     </div>
@@ -685,6 +696,8 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
   // Default content
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onClose}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
       blur={enableGlassmorphism ? 20 : 0}
@@ -704,7 +717,7 @@ export const ModernMenuModal: React.FC<ModernMenuModalProps> = ({
   return (
     <>
       {/* Backdrop */}
-      <div style={overlayStyle} onClick={onClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onClose} />
       {/* Modal */}
       {renderContent ? renderContent({ defaultContent }) : defaultContent}
     </>

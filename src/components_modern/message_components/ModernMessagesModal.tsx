@@ -887,6 +887,8 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
   // Default content for modal mode
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onMessagesClose}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
       blur={enableGlassmorphism ? 20 : 0}
@@ -907,7 +909,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onMessagesClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onMessagesClose} />
       {renderContent ? renderContent({ defaultContent, activeTab }) : defaultContent}
     </>
   );

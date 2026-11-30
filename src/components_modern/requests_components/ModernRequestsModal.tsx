@@ -471,6 +471,8 @@ export const ModernRequestsModal: React.FC<ModernRequestsModalOptions> = ({
 
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onRequestClose}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
       blur={enableGlassmorphism ? 20 : 0}
@@ -494,7 +496,7 @@ export const ModernRequestsModal: React.FC<ModernRequestsModalOptions> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onRequestClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onRequestClose} />
       {resolvedContent}
     </>
   );

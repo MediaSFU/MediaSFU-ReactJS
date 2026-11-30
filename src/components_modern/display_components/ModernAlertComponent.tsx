@@ -23,6 +23,7 @@ import { MediasfuTypography } from '../core/theme/MediasfuTypography';
 import { MediasfuAnimations } from '../core/theme/MediasfuAnimations';
 import { GlassmorphicContainer } from '../core/widgets/GlassmorphicContainer';
 import { injectModernAnimations } from '../utils/injectAnimations';
+import { ensureMotionStyles, MsMotion } from '../core/theme/MediasfuMotion';
 
 // Import classic AlertComponentOptions for withOverride compatibility
 import { AlertComponentOptions } from '../../components/displayComponents/AlertComponent';
@@ -180,6 +181,7 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
   // Inject animations on mount
   useEffect(() => {
     injectModernAnimations();
+    ensureMotionStyles();
   }, []);
 
   // Handle visibility transitions
@@ -257,11 +259,12 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
   // Animation transform based on position
   const getAnimationTransform = (): string => {
     if (!isAnimating) {
-      if (position === 'center') return 'scale(0.8)';
-      if (position.includes('right')) return 'translateX(100px)';
-      if (position.includes('left')) return 'translateX(-100px)';
-      if (position.includes('top')) return 'translateY(-100px)';
-      return 'translateY(100px)';
+      // A short travel reads as a settle rather than a fly-in.
+      if (position === 'center') return 'scale(0.9)';
+      if (position.includes('right')) return 'translateX(28px)';
+      if (position.includes('left')) return 'translateX(-28px)';
+      if (position.includes('top')) return 'translateY(-18px)';
+      return 'translateY(18px)';
     }
     return 'translate(0, 0)';
   };
@@ -275,9 +278,13 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
 
   // Alert wrapper styles
   const alertWrapperStyle: React.CSSProperties = {
-    transform: `${getAnimationTransform()} scale(${isAnimating ? 1 : 0.95})`,
+    position: 'relative',
+    transform: `${getAnimationTransform()} scale(${isAnimating ? 1 : 0.96})`,
     opacity: isAnimating ? 1 : 0,
-    transition: MediasfuAnimations.transitionInteractive(250, MediasfuAnimations.snappy),
+    // Spring in, ease out: the shared enter and exit curves.
+    transition: isAnimating
+      ? MediasfuAnimations.transitionInteractive(MsMotion.duration.emphasis + 80, MsMotion.easing.spring)
+      : MediasfuAnimations.transitionInteractive(MsMotion.duration.exit, MsMotion.easing.exit),
     boxShadow: isDarkMode
       ? '0 18px 45px rgba(2, 6, 23, 0.5), 0 3px 10px rgba(2, 6, 23, 0.35)'
       : '0 18px 45px rgba(15, 23, 42, 0.2), 0 3px 10px rgba(15, 23, 42, 0.12)',
@@ -358,6 +365,7 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
             <span style={messageStyle}>{message}</span>
             {action}
             <button
+              className="ms-btn"
               style={closeButtonStyle}
               onClick={(e) => {
                 e.stopPropagation();
@@ -377,6 +385,15 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
             </button>
           </div>
         </GlassmorphicContainer>
+        {/* Runs down with the auto-hide timer. */}
+        {duration > 0 && visible && (
+          <span
+            key={`${message}-${duration}`}
+            className="ms-toast-timer"
+            aria-hidden="true"
+            style={{ animationDuration: `${duration}ms`, background: colors.icon }}
+          />
+        )}
       </div>
     </div>
   );

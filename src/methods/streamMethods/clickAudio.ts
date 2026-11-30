@@ -163,7 +163,9 @@ export const clickAudio = async ({ parameters, audioProcessing }: ClickAudioOpti
 
     audioAlreadyOn = false;
     updateAudioAlreadyOn(audioAlreadyOn);
-    localStream!.getAudioTracks()[0].enabled = false;
+    // The stream can already be gone when this runs from the socket disconnect handler after leaving.
+    const audioTrack = localStream?.getAudioTracks?.()[0];
+    if (audioTrack) audioTrack.enabled = false;
     updateLocalStream(localStream);
     await disconnectSendTransportAudio({ parameters }); //disconnect function here actuall calls audioProducer.pause() instead of close() as in mediasfu
     audioPaused = true;

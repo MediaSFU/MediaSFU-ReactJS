@@ -1,5 +1,6 @@
 import { Socket } from "socket.io-client";
 import { attachTransportRecovery } from './transportRecovery';
+import { attachRelayFallback, showNetworkBlocked, transportOptionsWithRelay } from './relayFallback';
 import { ReorderStreamsParameters, ReorderStreamsType, ConnectRecvTransportType,
    ConnectRecvTransportParameters, CreateWebRTCTransportResponse } from "../@types/types";
 import { Device, DtlsParameters  } from 'mediasoup-client/lib/types';
@@ -141,7 +142,7 @@ export const signalNewConsumerTransport = async ({
     nsock.emit(
       "createWebRtcTransport",
       { consumer: true, islevel },
-      async ({ params }: { params: CreateWebRTCTransportResponse }) => {
+      async ({ params, ...relayOffer }: { params: CreateWebRTCTransportResponse; [key: string]: any }) => {
         if (transportRequestSettled) return;
         transportRequestSettled = true;
         clearTimeout(transportAckTimer);
@@ -152,7 +153,8 @@ export const signalNewConsumerTransport = async ({
 
         try {
           // Create a new receiving transport using the received parameters
-          const consumerTransport = device!.createRecvTransport({ ...params });
+          // turn-relay-v1: TURN credentials, when the server offers them, come beside params.
+          const consumerTransport = device!.createRecvTransport(transportOptionsWithRelay(params, relayOffer));
 
           // Handle 'connect' event for the consumer transport
           consumerTransport.on(
@@ -174,6 +176,10 @@ export const signalNewConsumerTransport = async ({
               }
             }
           );
+
+          // turn-relay-v1: relay restart if ICE stays stuck (registered first; recovery handles disconnected/failed).
+          attachRelayFallback(consumerTransport, nsock, relayOffer, {
+            direction: 'recv', onBlocked: () => showNetworkBlocked(parameters, nsock) });
 
           // Listen for connection state change
           attachTransportRecovery(consumerTransport, nsock, () => {

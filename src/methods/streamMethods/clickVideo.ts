@@ -178,7 +178,9 @@ export const clickVideo = async ({ parameters }: ClickVideoOptions): Promise<voi
 
     videoAlreadyOn = false;
     updateVideoAlreadyOn(videoAlreadyOn);
-    localStream!.getVideoTracks()[0].enabled = false;
+    // The stream can already be gone when this runs from the socket disconnect handler after leaving.
+    const videoTrack = localStream?.getVideoTracks?.()[0];
+    if (videoTrack) videoTrack.enabled = false;
     updateLocalStream(localStream);
     await disconnectSendTransportVideo({ parameters });
   } else {

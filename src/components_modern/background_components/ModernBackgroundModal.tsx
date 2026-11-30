@@ -23,6 +23,8 @@ import {
   compositeVirtualBackgroundFrame,
   DEFAULT_BACKGROUND_BLUR_PIXELS,
   isVirtualBackgroundBlur,
+  syncVirtualBackgroundCanvasSize,
+  updateSegmentationModelForFrame,
   VIRTUAL_BACKGROUND_BLUR,
 } from "../../methods/utils/virtualBackgroundCompositor";
 import { startVirtualBackgroundFrameLoop } from "../../methods/utils/virtualBackgroundFrameLoop";
@@ -1445,8 +1447,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     if (!mainCanvas || !refVideo || !previewVideo) return;
 
     const mediaCanvas = mainCanvas;
-    mediaCanvas.width = refVideo.videoWidth;
-    mediaCanvas.height = refVideo.videoHeight;
+    syncVirtualBackgroundCanvasSize(mediaCanvas, refVideo);
     let ctx = mediaCanvas.getContext("2d");
     let firstFrameResolved = !doSegmentation;
     let resolveFirstFrame: (() => void) | null = null;
@@ -1484,6 +1485,10 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
 
     const onResults = (results: any) => {
       try {
+        // Size from each delivered frame: upright phones send portrait frames
+        // while track settings still say landscape, and rotation changes it.
+        syncVirtualBackgroundCanvasSize(mediaCanvas, results.image, refVideo);
+        updateSegmentationModelForFrame(selfieSegmentation, mediaCanvas.width, mediaCanvas.height);
         if (
           !pauseSegmentation &&
           mediaCanvas &&
@@ -1618,10 +1623,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
       if (refVideo.paused) {
         void playMediaSafely(refVideo);
       }
-      refVideo.width = segmentVideo!.getVideoTracks()[0]?.getSettings().width || 0;
-      refVideo.height = segmentVideo!.getVideoTracks()[0]?.getSettings().height || 0;
-      mediaCanvas.width = refVideo.width;
-      mediaCanvas.height = refVideo.height;
+      syncVirtualBackgroundCanvasSize(mediaCanvas, refVideo);
       ctx = mediaCanvas.getContext("2d");
 
       try {
@@ -1668,10 +1670,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
           }
         }
 
-        refVideo.width = segmentVideo!.getVideoTracks()[0]?.getSettings().width || 0;
-        refVideo.height = segmentVideo!.getVideoTracks()[0]?.getSettings().height || 0;
-        mediaCanvas.width = refVideo.width;
-        mediaCanvas.height = refVideo.height;
+        syncVirtualBackgroundCanvasSize(mediaCanvas, refVideo);
         ctx = mediaCanvas.getContext("2d");
       }
 

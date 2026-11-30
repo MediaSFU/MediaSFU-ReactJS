@@ -69,7 +69,7 @@ class SelfieSegmentationService {
       });
 
       segmentation.setOptions({
-        modelSelection: 1, // 0: General (faster), 1: Landscape (slower, better quality)
+        modelSelection: 1, // Landscape; the background modal switches to 0 for portrait frames
         selfieMode: false,
       });
 

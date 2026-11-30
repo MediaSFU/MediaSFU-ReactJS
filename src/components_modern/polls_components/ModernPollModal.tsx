@@ -915,8 +915,10 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

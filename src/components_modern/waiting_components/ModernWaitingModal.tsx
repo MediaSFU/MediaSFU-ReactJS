@@ -365,8 +365,10 @@ export const ModernWaitingModal: React.FC<ModernWaitingModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onWaitingRoomClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onWaitingRoomClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onWaitingRoomClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { BreakoutCountdown } from '../breakoutComponents/BreakoutTimerControls';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faStar, faLock } from "@fortawesome/free-solid-svg-icons";
 import {
@@ -396,7 +397,12 @@ const Pagination: React.FC<PaginationOptions> = ({
           displayItem = `Room ${roomNumber}`;
         }
       } else {
-        displayItem = `Room ${roomNumber}`;
+        // breakout-rooms-v2: the participant's own room shows the time left on the breakout timer.
+        displayItem = (
+          <>
+            Room {roomNumber} <BreakoutCountdown style={{ fontSize: '0.85em' }} />
+          </>
+        );
       }
     }
 

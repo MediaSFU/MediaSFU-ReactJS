@@ -56,10 +56,62 @@ describe('transport recovery', () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
     expect(transport.restartIce).not.toHaveBeenCalled();
   });
+  it('cancels the next ICE request when connectivity returns during retry backoff', async () => {
+    const { transport, socket } = fixture();
+    const failed = jest.fn();
+    transport.connectionState = 'failed';
+    const request = jest.fn((_payload, ack) => ack({ error: 'Temporarily unavailable' }));
+    socket.on('transport-restart-ice', request);
+    attachTransportRecovery(transport, socket, failed);
+    transport.emit('connectionstatechange', 'failed');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    jest.advanceTimersByTime(1000);
+    transport.connectionState = 'connected';
+    transport.emit('connectionstatechange', 'connected');
+    jest.advanceTimersByTime(1100);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(transport.restartIce).not.toHaveBeenCalled();
+    expect(transport.appData.recoveryState).toBe('connected');
+    expect(failed).not.toHaveBeenCalled();
+    expect(transport.closed).toBe(false);
+  });
   it('does not clear a replacement transport state', () => {
     const updateAudioAlreadyOn = jest.fn();
     clearFailedSendState({ producerTransport: {}, updateAudioAlreadyOn }, {});
     expect(updateAudioAlreadyOn).not.toHaveBeenCalled();
+  });
+  it('finishes an already requested restart even if connectivity returns before its acknowledgement', async () => {
+    const { transport, socket } = fixture();
+    let ack: any;
+    transport.connectionState = 'failed';
+    socket.on('transport-restart-ice', (_payload: unknown, callback: any) => { ack = callback; });
+    attachTransportRecovery(transport, socket, jest.fn());
+    transport.emit('connectionstatechange', 'failed');
+    transport.connectionState = 'connected';
+    transport.emit('connectionstatechange', 'connected');
+    ack({ iceParameters: { usernameFragment: 'new' } });
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+    expect(transport.restartIce).toHaveBeenCalledWith({ iceParameters: { usernameFragment: 'new' } });
+    expect(transport.closed).toBe(false);
+  });
+  it('still retries when connectivity returns briefly but is lost before the retry', async () => {
+    const { transport, socket } = fixture();
+    transport.connectionState = 'failed';
+    const request = jest.fn((_payload, ack) => ack({ error: 'Unavailable' }));
+    const failed = jest.fn();
+    socket.on('transport-restart-ice', request);
+    attachTransportRecovery(transport, socket, failed);
+    transport.emit('connectionstatechange', 'failed');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    transport.connectionState = 'connected';
+    transport.emit('connectionstatechange', 'connected');
+    transport.connectionState = 'disconnected';
+    transport.emit('connectionstatechange', 'disconnected');
+    jest.advanceTimersByTime(2100);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(failed).toHaveBeenCalledTimes(1);
   });
   it('bounds rejected restarts and clears state exactly once', async () => {
     const { transport, socket } = fixture();

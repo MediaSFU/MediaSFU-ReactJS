@@ -18,12 +18,13 @@
  * ```
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { MediasfuColors } from '../theme/MediasfuColors';
 import { MediasfuSpacing } from '../theme/MediasfuSpacing';
 import { MediasfuTypography } from '../theme/MediasfuTypography';
 import { MediasfuAnimations } from '../theme/MediasfuAnimations';
 import { injectModernAnimations } from '../../utils/injectAnimations';
+import { ensureMotionStyles, MsMotion } from '../theme/MediasfuMotion';
 
 /** Button variant styles */
 export type PremiumButtonVariant = 
@@ -154,10 +155,23 @@ export const PremiumButton: React.FC<PremiumButtonProps> = ({
   const [isPressed, setIsPressed] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isMounted, setIsMounted] = useState(!animateOnMount);
+  // A short pop and ring when a loading action finishes.
+  const [justDone, setJustDone] = useState(false);
+  const wasLoading = useRef(loading);
+  useEffect(() => {
+    if (wasLoading.current && !loading) {
+      setJustDone(true);
+      const t = setTimeout(() => setJustDone(false), 700);
+      wasLoading.current = loading;
+      return () => clearTimeout(t);
+    }
+    wasLoading.current = loading;
+  }, [loading]);
 
   // Inject animations on mount
   useEffect(() => {
     injectModernAnimations();
+    ensureMotionStyles();
     if (animateOnMount) {
       const timer = setTimeout(() => setIsMounted(true), 10);
       return () => clearTimeout(timer);
@@ -283,23 +297,31 @@ export const PremiumButton: React.FC<PremiumButtonProps> = ({
           ? 'translateY(-1px)'
           : 'scale(1)'
       : 'scale(0.95)',
-    transition: MediasfuAnimations.transitionInteractive(MediasfuAnimations.fast, MediasfuAnimations.smooth),
-    outline: 'none',
+    transition: MediasfuAnimations.transitionInteractive(
+      isPressed ? MsMotion.duration.press / 2 : MsMotion.duration.press,
+      MsMotion.easing.enter,
+    ),
     userSelect: 'none',
+    touchAction: 'manipulation',
     whiteSpace: 'nowrap',
     width: fullWidth ? '100%' : 'auto',
     ...getVariantStyles(),
     ...style,
   };
 
-  // Loading spinner styles
+  // Loading spinner: centred over the label, which stays in place (hidden)
+  // so the button keeps its width.
   const spinnerStyle: React.CSSProperties = {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
     width: `${config.iconSize}px`,
     height: `${config.iconSize}px`,
-    border: '2px solid transparent',
+    marginTop: -config.iconSize / 2,
+    marginLeft: -config.iconSize / 2,
+    border: '2px solid rgba(255,255,255,0.25)',
     borderTopColor: 'currentColor',
     borderRadius: '50%',
-    animation: 'spin 0.8s linear infinite',
   };
 
   const handleMouseDown = useCallback(() => {
@@ -309,6 +331,11 @@ export const PremiumButton: React.FC<PremiumButtonProps> = ({
   const handleMouseUp = useCallback(() => {
     setIsPressed(false);
   }, []);
+
+  // Space and Enter show the same press as a click.
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (!isDisabled && (e.key === ' ' || e.key === 'Enter')) setIsPressed(true);
+  }, [isDisabled]);
 
   const handleMouseEnter = useCallback(() => {
     if (!isDisabled) setIsHovered(true);
@@ -334,14 +361,23 @@ export const PremiumButton: React.FC<PremiumButtonProps> = ({
     height: `${config.iconSize}px`,
   };
 
+  const sheen = variant === 'filled' || variant === 'gradient' || variant === 'glow';
+  const classes = ['ms-btn', sheen && 'ms-btn--sheen', justDone && 'ms-btn--done', className]
+    .filter(Boolean)
+    .join(' ');
+
   return (
     <button
       type={type}
-      className={className}
+      className={classes}
       style={buttonStyle}
       onClick={handleClick}
-      onMouseDown={handleMouseDown}
-      onMouseUp={handleMouseUp}
+      onPointerDown={handleMouseDown}
+      onPointerUp={handleMouseUp}
+      onPointerCancel={handleMouseLeave}
+      onKeyDown={handleKeyDown}
+      onKeyUp={handleMouseUp}
+      onBlur={handleMouseUp}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       disabled={isDisabled}
@@ -350,15 +386,19 @@ export const PremiumButton: React.FC<PremiumButtonProps> = ({
       aria-disabled={isDisabled}
       title={tooltip}
     >
-      {loading ? (
-        <span style={spinnerStyle} />
-      ) : (
-        <>
-          {icon && <span style={iconWrapperStyle}>{icon}</span>}
-          {children}
-          {suffixIcon && <span style={iconWrapperStyle}>{suffixIcon}</span>}
-        </>
-      )}
+      {loading && <span className="ms-spin" style={spinnerStyle} aria-hidden="true" />}
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: `${MediasfuSpacing.xs}px`,
+          visibility: loading ? 'hidden' : undefined,
+        }}
+      >
+        {icon && <span style={iconWrapperStyle}>{icon}</span>}
+        {children}
+        {suffixIcon && <span style={iconWrapperStyle}>{suffixIcon}</span>}
+      </span>
     </button>
   );
 };

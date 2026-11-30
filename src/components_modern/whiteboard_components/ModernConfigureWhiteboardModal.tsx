@@ -796,8 +796,10 @@ export const ModernConfigureWhiteboardModal: React.FC<ModernConfigureWhiteboardM
 
   return (
     <>
-      <div style={overlayStyle} onClick={onConfigureWhiteboardClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onConfigureWhiteboardClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onConfigureWhiteboardClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

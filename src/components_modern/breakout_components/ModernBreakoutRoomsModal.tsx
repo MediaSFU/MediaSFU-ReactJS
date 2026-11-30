@@ -44,6 +44,8 @@ import { GlassmorphicContainer } from '../core/widgets/GlassmorphicContainer';
 import { PremiumButton } from '../core/widgets/PremiumButton';
 import { ModernTooltip } from '../core/widgets/ModernTooltip';
 import { getCurrentParams } from '../../methods/utils/headless/getCurrentParams';
+import { BreakoutTimerControls } from '../../components/breakoutComponents/BreakoutTimerControls';
+import { setBreakoutTimer, validateBreakoutRooms } from '../../methods/breakoutRoomsMethods/breakoutTimer';
 
 export interface ModernBreakoutRoomsModalProps extends BreakoutRoomsModalOptions {
   /** Use dark mode styling */
@@ -275,36 +277,34 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
     []
   );
 
+  // breakout-rooms-v2: the server's rules and reasons; an edit of running rooms may leave a room empty.
   const validateRooms = useCallback(() => {
     const params = getParamsRef.current();
-    const limit = params.itemPageLimit ?? Number.MAX_SAFE_INTEGER;
-
-    if (localRooms.length === 0) {
-      params.showAlert?.({ message: 'There must be at least one room', type: 'danger', duration: 3000 });
+    const result = validateBreakoutRooms({
+      rooms: localRooms,
+      itemPageLimit: params.itemPageLimit,
+      allowEmptyRooms: Boolean(params.breakOutRoomStarted && !params.breakOutRoomEnded),
+    });
+    if (!result.ok) {
+      params.showAlert?.({ message: result.reason || 'Rooms validation failed', type: 'danger', duration: 3000 });
       return false;
     }
-
-    for (const room of localRooms) {
-      if (room.length === 0) {
-        params.showAlert?.({ message: 'Rooms must not be empty', type: 'danger', duration: 3000 });
-        return false;
-      }
-
-      const participantNames = room.map((p) => p.name);
-      const uniqueNames = new Set(participantNames);
-      if (participantNames.length !== uniqueNames.size) {
-        params.showAlert?.({ message: 'Duplicate participant names in a room', type: 'danger', duration: 3000 });
-        return false;
-      }
-
-      if (room.length > limit) {
-        params.showAlert?.({ message: 'A room exceeds the participant limit', type: 'danger', duration: 3000 });
-        return false;
-      }
-    }
-
     return true;
   }, [localRooms]);
+
+  // breakout-rooms-v2: optional timer for a new start (0 = none); +5 min while running.
+  const [durationSeconds, setDurationSeconds] = useState<number>(0);
+  const handleExtendTimer = useCallback((addSeconds: number) => {
+    const params = getParamsRef.current();
+    params.socket?.emit('updateBreakoutTimer', { roomName: params.roomName, addSeconds },
+      (response: { success: boolean; reason?: string; endsAt?: number; serverNow?: number }) => {
+        if (response?.success) {
+          if (response.endsAt) setBreakoutTimer({ endsAt: response.endsAt, serverNow: response.serverNow });
+        } else {
+          params.showAlert?.({ message: response?.reason || 'Could not change the timer', type: 'danger', duration: 3000 });
+        }
+      });
+  }, []);
 
   // Save rooms (does NOT close modal)
   const handleSave = useCallback(() => {
@@ -346,11 +346,17 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
       { 
         breakoutRooms: filteredBreakoutRooms, 
         newParticipantAction: params.newParticipantAction || 'autoAssignNewRoom',
-        roomName: params.roomName 
+        roomName: params.roomName,
+        ...(emitName === 'startBreakout' && durationSeconds > 0 ? { durationSeconds } : {}),
       },
-      (response: { success: boolean; reason?: string }) => {
+      (response: { success: boolean; reason?: string; endsAt?: number; serverNow?: number }) => {
         if (response.success) {
           params.showAlert?.({ message: 'Breakout rooms active', type: 'success', duration: 3000 });
+          if (emitName === 'startBreakout') {
+            // Bug 6 (v2): the broadcast that follows sees breakouts already started, so keep the display type here.
+            params.updatePrevMeetingDisplayType?.(params.meetingDisplayType);
+            if (response.endsAt) setBreakoutTimer({ endsAt: response.endsAt, serverNow: response.serverNow, timerSeconds: durationSeconds });
+          }
           params.updateBreakOutRoomStarted(true);
           params.updateBreakOutRoomEnded(false);
           if (params.meetingDisplayType !== 'all') {
@@ -379,7 +385,7 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
         // Silently handle local socket errors
       }
     }
-  }, [localRooms, onBreakoutRoomsClose]);
+  }, [localRooms, onBreakoutRoomsClose, durationSeconds]);
 
   // End breakout - matches original implementation
   const handleEnd = useCallback(() => {
@@ -802,6 +808,13 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
         </div>
 
         {/* Footer */}
+        <BreakoutTimerControls
+          running={Boolean(isStarted && !currentParams?.breakOutRoomEnded)}
+          durationSeconds={durationSeconds}
+          onDurationChange={setDurationSeconds}
+          onExtend={handleExtendTimer}
+          style={{ padding: `0 ${MediasfuSpacing.md}px`, color: isDarkMode ? '#E5E7EB' : '#1F2937', fontSize: 13 }}
+        />
         <div style={sidebarFooterStyle}>
           <ModernTooltip message={isStarted ? "Save and update rooms" : "Save the current room assignments"} position="top" isDarkMode={isDarkMode}>
             <div style={{ flex: 1 }}>
@@ -999,8 +1012,10 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
 
   return (
     <>
-      <div style={overlayStyle} onClick={onBreakoutRoomsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onBreakoutRoomsClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onBreakoutRoomsClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}
@@ -1281,6 +1296,13 @@ export const ModernBreakoutRoomsModal: React.FC<ModernBreakoutRoomsModalProps> =
         </div>
 
         {/* Footer */}
+        <BreakoutTimerControls
+          running={Boolean(isStarted && !currentParams?.breakOutRoomEnded)}
+          durationSeconds={durationSeconds}
+          onDurationChange={setDurationSeconds}
+          onExtend={handleExtendTimer}
+          style={{ padding: `0 ${MediasfuSpacing.md}px`, color: isDarkMode ? '#E5E7EB' : '#1F2937', fontSize: 13 }}
+        />
         <div style={footerStyle}>
           <ModernTooltip message={isStarted ? "Save and update rooms" : "Save the current room assignments"} position="top" isDarkMode={isDarkMode}>
             <div style={{ flex: 1 }}>

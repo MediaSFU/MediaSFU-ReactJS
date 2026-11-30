@@ -1,6 +1,8 @@
-import { BreakoutParticipant, BreakoutRoomUpdatedData, OnScreenChangesParameters, OnScreenChangesType, Participant, RePortParameters, RePortType } from "../../@types/types";
+import { generatePageContent, GeneratePageContentParameters } from "../../consumers/generatePageContent";
+import { BreakoutParticipant, BreakoutRoomUpdatedData, OnScreenChangesParameters, OnScreenChangesType, Participant, RePortParameters, RePortType, ShowAlert } from "../../@types/types";
+import { clearBreakoutTimer, scheduleBreakoutWarning, setBreakoutTimer } from "./breakoutTimer";
 
-export interface BreakoutRoomUpdatedParameters extends OnScreenChangesParameters, RePortParameters {
+export interface BreakoutRoomUpdatedParameters extends OnScreenChangesParameters, RePortParameters, GeneratePageContentParameters {
 
   breakOutRoomStarted: boolean;
   breakOutRoomEnded: boolean;
@@ -18,6 +20,9 @@ export interface BreakoutRoomUpdatedParameters extends OnScreenChangesParameters
   updateMeetingDisplayType: (type: string) => void;
   updateParticipantsAll: (participants: Participant[]) => void;
   updateParticipants: (participants: Participant[]) => void;
+  /** Keeps the display type to restore when breakouts end (state, not a local copy). */
+  updatePrevMeetingDisplayType?: (type: string) => void;
+  showAlert?: ShowAlert;
 
   //mediasfu functions
   onScreenChanges: OnScreenChangesType;
@@ -92,6 +97,26 @@ export type BreakoutRoomUpdatedType = (options: BreakoutRoomUpdatedOptions) => P
  * ```
  */
 
+const roomOf = (rooms: BreakoutParticipant[][], member: string): number =>
+  rooms.findIndex((room) => room.some((p) => p.name === member));
+
+/**
+ * Opens the participant's own breakout room page (main pages come first), as a tap on it would,
+ * or Home when they are in no room. Without this the participant stays on Home, the main room,
+ * while their room runs.
+ */
+const openOwnRoomPage = async (stale: BreakoutRoomUpdatedParameters, rooms: BreakoutParticipant[][]) => {
+  try {
+    const parameters = stale.getUpdatedAllParams();
+    const room = roomOf(rooms, parameters.member);
+    const page = room < 0 ? 0 : parameters.mainRoomsLength + room;
+    if (page === parameters.currentUserPage || page >= (parameters.paginatedStreams?.length ?? 0)) return;
+    await generatePageContent({ page, parameters, breakRoom: room, inBreakRoom: room >= 0 });
+  } catch {
+    // The page stays as it was.
+  }
+};
+
 export const breakoutRoomUpdated = async ({
   data,
   parameters,
@@ -121,11 +146,38 @@ export const breakoutRoomUpdated = async ({
       rePort,
     } = parameters;
 
+    const { updatePrevMeetingDisplayType, showAlert } = parameters;
+    const previousMemberRoom = roomOf(parameters.breakoutRooms || [], parameters.member);
+
+    // breakout-rooms-v2: the server-owned timer (countdown and the 60 s warning; the server ends the rooms).
+    const applyTimer = () => {
+      if (data.status === "ended") {
+        clearBreakoutTimer();
+        return;
+      }
+      if (data.endsAt === undefined && data.timerSeconds === undefined) return;
+      setBreakoutTimer({ endsAt: data.endsAt, serverNow: data.serverNow, timerSeconds: data.timerSeconds });
+      scheduleBreakoutWarning(() => showAlert?.({ message: "Returning to the main room in 60 seconds", type: "info", duration: 6000 }));
+    };
+
     if (data.forHost) {
       hostNewRoom = data.newRoom!;
       updateHostNewRoom(hostNewRoom!);
+      applyTimer();
       await onScreenChanges({ changed: true, parameters });
       return;
+    }
+
+    if (data.timerOnly) {
+      applyTimer();
+      return;
+    }
+    applyTimer();
+
+    // The server's record of the host's room (a reconnecting host gets it back).
+    if (islevel === "2" && typeof data.hostBreakoutRoom === "number" && data.status !== "ended" && data.hostBreakoutRoom !== hostNewRoom) {
+      hostNewRoom = data.hostBreakoutRoom;
+      updateHostNewRoom(hostNewRoom);
     }
 
     if (islevel === "2" && data.members) {
@@ -149,7 +201,9 @@ export const breakoutRoomUpdated = async ({
       breakOutRoomEnded = false;
       updateBreakOutRoomStarted(true);
       updateBreakOutRoomEnded(false);
+      // Bug 6 (v2): keep it in state, so the end of breakouts restores it even after re-renders.
       prevMeetingDisplayType = meetingDisplayType;
+      updatePrevMeetingDisplayType?.(prevMeetingDisplayType);
       if (meetingDisplayType !== "all") {
         meetingDisplayType = "all";
         updateMeetingDisplayType("all");
@@ -157,12 +211,21 @@ export const breakoutRoomUpdated = async ({
       await onScreenChanges({ changed: true, parameters });
       if (islevel === "2") {
         await rePort({ restart: true, parameters });
+      } else {
+        await openOwnRoomPage(parameters, breakoutRooms);
       }
     } else if (data.status === "ended") {
       breakOutRoomEnded = true;
       updateBreakOutRoomEnded(true);
-      if (meetingDisplayType !== prevMeetingDisplayType) {
+      // A participant goes back to the main room's first page, not whichever main page is last.
+      if (islevel !== "2" && parameters.currentUserPage !== 0) {
+        parameters.updateCurrentUserPage?.(0);
+      }
+      if (prevMeetingDisplayType && meetingDisplayType !== prevMeetingDisplayType) {
         updateMeetingDisplayType(prevMeetingDisplayType);
+      }
+      if (data.endReason === "timer") {
+        showAlert?.({ message: "Breakout rooms have ended: time is up", type: "info", duration: 5000 });
       }
       await onScreenChanges({ changed: true, parameters });
       if (islevel === "2") {
@@ -176,6 +239,9 @@ export const breakoutRoomUpdated = async ({
       await onScreenChanges({ changed: true, parameters });
       if (islevel === "2") {
         await rePort({ restart: true, parameters });
+      } else if (roomOf(breakoutRooms, parameters.member) !== previousMemberRoom) {
+        // Moved to another room while the rooms run: follow them there.
+        await openOwnRoomPage(parameters, breakoutRooms);
       }
     }
   } catch {

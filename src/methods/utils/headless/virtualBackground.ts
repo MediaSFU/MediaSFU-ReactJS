@@ -6,6 +6,9 @@ import { HeadlessActionResult } from './roomActions';
 import {
   compositeVirtualBackgroundFrame,
   DEFAULT_BACKGROUND_BLUR_PIXELS,
+  getVirtualBackgroundFrameSize,
+  syncVirtualBackgroundCanvasSize,
+  updateSegmentationModelForFrame,
 } from '../virtualBackgroundCompositor';
 import { startVirtualBackgroundFrameLoop } from '../virtualBackgroundFrameLoop';
 
@@ -37,6 +40,25 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Resolve once the video reports real frame dimensions, or after `timeoutMs`. */
+function waitForVideoFrameSize(video: HTMLVideoElement, timeoutMs = 3000): Promise<void> {
+  if (video.videoWidth > 0 && video.videoHeight > 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      if ((video.videoWidth > 0 && video.videoHeight > 0) || Date.now() >= deadline) {
+        clearInterval(poll);
+        video.removeEventListener('loadedmetadata', done);
+        video.removeEventListener('resize', done);
+        resolve();
+      }
+    };
+    const deadline = Date.now() + timeoutMs;
+    const poll = setInterval(done, 50);
+    video.addEventListener('loadedmetadata', done);
+    video.addEventListener('resize', done);
+  });
+}
+
 export interface ApplyVirtualBackgroundOptions extends HeadlessOptions {
   /**
    * Background image URL, or a ready `HTMLImageElement` / `HTMLCanvasElement`.
@@ -45,7 +67,10 @@ export interface ApplyVirtualBackgroundOptions extends HeadlessOptions {
   image: string | HTMLImageElement | HTMLCanvasElement | null;
   /** Capture frame rate for the processed stream. Defaults to 30. */
   frameRate?: number;
-  /** MediaPipe model: 0 = general, 1 = landscape (faster). Defaults to 1. */
+  /**
+   * MediaPipe model: 0 = general (square input), 1 = landscape (faster).
+   * Defaults to following the camera frame: 1 for landscape, 0 for portrait.
+   */
   modelSelection?: 0 | 1;
   /**
    * Replace the live producer's track so remote viewers see the background
@@ -105,7 +130,7 @@ export async function applyVirtualBackground({
   parameters,
   image,
   frameRate = 30,
-  modelSelection = 1,
+  modelSelection,
   publish = true,
   assetPath = MEDIAPIPE_CDN,
   blurPixels = 0,
@@ -132,10 +157,6 @@ export async function applyVirtualBackground({
   const previousSession = session;
   let candidateStop: (() => void) | null = null;
   try {
-    const settings = sourceTrack.getSettings ? sourceTrack.getSettings() : {};
-    const width = Number(settings.width) || 640;
-    const height = Number(settings.height) || 360;
-
     const resolvedBlurPixels = Math.max(0, Number(blurPixels) || 0);
     const backgroundImage = resolvedBlurPixels > 0
       ? null
@@ -157,10 +178,14 @@ export async function applyVirtualBackground({
     video.playsInline = true;
     video.srcObject = new MediaStream([processingTrack]);
     await video.play().catch(() => {});
+    await waitForVideoFrameSize(video);
 
+    // Size from the delivered frame, not track settings: upright phones report
+    // landscape settings while sending portrait frames.
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    const { width, height } = getVirtualBackgroundFrameSize(video);
+    canvas.width = width || 640;
+    canvas.height = height || 360;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('This browser cannot composite a background.');
 
@@ -168,12 +193,20 @@ export async function applyVirtualBackground({
     const segmentation = new SelfieSegmentation({
       locateFile: (file: string) => `${base}/${file}`,
     });
-    segmentation.setOptions({ modelSelection, selfieMode: false });
+    if (modelSelection === undefined) {
+      updateSegmentationModelForFrame(segmentation, canvas.width, canvas.height);
+    } else {
+      segmentation.setOptions({ modelSelection, selfieMode: false });
+    }
     await segmentation.initialize();
 
     // Same compositing as the SDK's modal, so the result is visually identical.
     segmentation.onResults((results: any) => {
       try {
+        // Follow rotation: captureStream() publishes whatever size the canvas has.
+        if (syncVirtualBackgroundCanvasSize(canvas, results.image, video) && modelSelection === undefined) {
+          updateSegmentationModelForFrame(segmentation, canvas.width, canvas.height);
+        }
         if (!canvas.width || !canvas.height) return;
         compositeVirtualBackgroundFrame({
           ctx,

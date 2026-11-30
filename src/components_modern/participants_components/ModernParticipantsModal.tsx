@@ -546,6 +546,8 @@ export const ModernParticipantsModal: React.FC<ModernParticipantsModalProps> = (
   // Default content for modal mode
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onParticipantsClose}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
       blur={enableGlassmorphism ? 20 : 0}
@@ -566,7 +568,7 @@ export const ModernParticipantsModal: React.FC<ModernParticipantsModalProps> = (
 
   return (
     <>
-      <div style={overlayStyle} onClick={onParticipantsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onParticipantsClose} />
       {renderContent ? renderContent({ defaultContent, counter: participantsCounter }) : defaultContent}
     </>
   );

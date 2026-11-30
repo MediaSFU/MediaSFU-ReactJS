@@ -25,6 +25,11 @@ export interface ShareButton {
   iconColor?: string;
   /** Optional tooltip/label for the share button */
   tooltip?: string;
+  /**
+   * Optional accessible name (aria-label) for the button, e.g. "Share on LinkedIn".
+   * Falls back to `tooltip`, then to the built-in name for default buttons.
+   */
+  label?: string;
   wrapperProps?: React.HTMLAttributes<HTMLDivElement>;
   iconProps?: Partial<FontAwesomeIconProps>;
 }
@@ -149,6 +154,7 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
         }
       },
       show: true,
+      label: "Copy meeting link",
     },
     {
       icon: faEnvelope,
@@ -158,6 +164,7 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
         window.open(emailUrl, "_blank");
       },
       show: true,
+      label: "Share via email",
     },
     {
       icon: faFacebook,
@@ -169,6 +176,7 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
         window.open(facebookUrl, "_blank");
       },
       show: true,
+      label: "Share on Facebook",
     },
     {
       icon: faWhatsapp,
@@ -180,6 +188,7 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
         window.open(whatsappUrl, "_blank");
       },
       show: true,
+      label: "Share on WhatsApp",
     },
     {
       icon: faTelegram,
@@ -191,6 +200,7 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
         window.open(telegramUrl, "_blank");
       },
       show: true,
+      label: "Share on Telegram",
     },
   ];
 
@@ -218,8 +228,11 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
       className: wrapperClassName,
       style: wrapperStyleOverrides,
       onClick: wrapperOnClick,
+      onKeyDown: wrapperOnKeyDown,
       ...restWrapperProps
     } = wrapperProps ?? {};
+
+    const accessibleName = button.label || button.tooltip || "Share";
 
     const {
       className: iconClassName,
@@ -263,11 +276,26 @@ const ShareButtonsComponent: React.FC<ShareButtonsComponentOptions> = ({
           cursor: "pointer",
           ...wrapperStyleOverrides,
         }}
+        role="button"
+        tabIndex={0}
+        aria-label={accessibleName}
+        title={accessibleName}
         onClick={async (event) => {
           await Promise.resolve(wrapperOnClick?.(event));
           if (!event.defaultPrevented) {
             await Promise.resolve(button.action());
           }
+        }}
+        onKeyDown={async (event) => {
+          wrapperOnKeyDown?.(event);
+          if (
+            event.defaultPrevented ||
+            (event.key !== "Enter" && event.key !== " ")
+          ) {
+            return;
+          }
+          event.preventDefault();
+          await Promise.resolve(button.action());
         }}
         {...restWrapperProps}
       >

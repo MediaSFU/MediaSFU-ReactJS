@@ -651,8 +651,10 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
 
   return (
     <>
-      <div style={overlayStyle} onClick={onMediaSettingsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onMediaSettingsClose} />
       <GlassmorphicContainer
+        surface="modal"
+        onDismiss={onMediaSettingsClose}
         isDarkMode={isDarkMode}
         borderRadius={MediasfuBorders.xl}
         blur={enableGlassmorphism ? 20 : 0}

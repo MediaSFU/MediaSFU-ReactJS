@@ -6,6 +6,8 @@ import { faPen, faTimes, faPlus, faPlay, faSyncAlt, faStop, faDoorOpen, faSave, 
 import { BreakoutParticipant, Participant, ShowAlert } from '../../@types/types';
 import { Socket } from 'socket.io-client';
 import { ModalRenderMode } from '../menuComponents/MenuModal';
+import { BreakoutTimerControls } from './BreakoutTimerControls';
+import { setBreakoutTimer, validateBreakoutRooms } from '../../methods/breakoutRoomsMethods/breakoutTimer';
 
 
 interface RoomOptions {
@@ -48,6 +50,8 @@ export interface BreakoutRoomsModalParameters {
   updateCanStartBreakout: (canStart: boolean) => void;
   updateBreakoutRooms: (breakoutRooms: BreakoutParticipant[][]) => void;
   updateMeetingDisplayType: (displayType: string) => void;
+  /** Keeps the display type to restore when breakouts end. */
+  updatePrevMeetingDisplayType?: (displayType: string) => void;
   
   getUpdatedAllParams: () => BreakoutRoomsModalParameters;
   [key: string]: any;
@@ -603,7 +607,10 @@ const BreakoutRoomsModal: React.FC<BreakoutRoomsModalOptions> = ({
     updateCanStartBreakout,
     updateBreakoutRooms,
     updateMeetingDisplayType,
+    updatePrevMeetingDisplayType,
   } = parameters;
+  // breakout-rooms-v2: optional timer length for a new start (0 = no timer).
+  const [durationSeconds, setDurationSeconds] = useState<number>(0);
 
   const participantsRef = useRef<Participant[]>(participants);
   const breakoutRoomsRef = useRef<BreakoutParticipant[][]>(breakoutRooms && breakoutRooms.length > 0 ? [...breakoutRooms] : []);
@@ -1178,32 +1185,28 @@ const BreakoutRoomsModal: React.FC<BreakoutRoomsModalOptions> = ({
     }
   };
 
+  // breakout-rooms-v2: the server's rules and reasons; an edit of running rooms may leave a room empty.
   const validateRooms = (): boolean => {
-    if (breakoutRoomsRef.current.length === 0) {
-      showAlert?.({ message: 'There must be at least one room', type: 'danger' });
+    const result = validateBreakoutRooms({
+      rooms: breakoutRoomsRef.current,
+      itemPageLimit,
+      allowEmptyRooms: breakOutRoomStarted && !breakOutRoomEnded,
+    });
+    if (!result.ok) {
+      showAlert?.({ message: result.reason || 'Rooms validation failed', type: 'danger' });
       return false;
     }
-
-    for (let room of breakoutRoomsRef.current) {
-      if (room.length === 0) {
-        showAlert?.({ message: 'Rooms must not be empty', type: 'danger' });
-        return false;
-      }
-
-      const participantNames = room.map((p) => p.name);
-      const uniqueNames = new Set(participantNames);
-      if (participantNames.length !== uniqueNames.size) {
-        showAlert?.({ message: 'Duplicate participant names in a room', type: 'danger' });
-        return false;
-      }
-
-      if (room.length > itemPageLimit) {
-        showAlert?.({ message: 'A room exceeds the participant limit', type: 'danger' });
-        return false;
-      }
-    }
-
     return true;
+  };
+
+  const handleExtendTimer = (addSeconds: number) => {
+    socket.emit('updateBreakoutTimer', { roomName, addSeconds }, (response: { success: boolean; reason?: string; endsAt?: number; serverNow?: number }) => {
+      if (response?.success) {
+        if (response.endsAt) setBreakoutTimer({ endsAt: response.endsAt, serverNow: response.serverNow });
+      } else {
+        showAlert?.({ message: response?.reason || 'Could not change the timer', type: 'danger' });
+      }
+    });
   };
 
   const handleStartBreakout = () => {
@@ -1217,9 +1220,16 @@ const BreakoutRoomsModal: React.FC<BreakoutRoomsModalOptions> = ({
       const filteredBreakoutRooms = breakoutRoomsRef.current.map((room) =>
         room.map(({ name, breakRoom }) => ({ name, breakRoom }))
       );
-      socket.emit(emitName, { breakoutRooms: filteredBreakoutRooms, newParticipantAction, roomName }, (response: { success: boolean; reason: string }) => {
+      const startPayload: Record<string, unknown> = { breakoutRooms: filteredBreakoutRooms, newParticipantAction, roomName };
+      if (emitName === 'startBreakout' && durationSeconds > 0) startPayload.durationSeconds = durationSeconds;
+      socket.emit(emitName, startPayload, (response: { success: boolean; reason: string; endsAt?: number; serverNow?: number }) => {
         if (response.success) {
           showAlert?.({ message: 'Breakout rooms active', type: 'success' });
+          if (emitName === 'startBreakout') {
+            // Bug 6 (v2): the broadcast that follows sees breakouts already started, so keep the display type here.
+            updatePrevMeetingDisplayType?.(meetingDisplayType);
+            if (response.endsAt) setBreakoutTimer({ endsAt: response.endsAt, serverNow: response.serverNow, timerSeconds: durationSeconds });
+          }
           updateBreakOutRoomStarted(true);
           updateBreakOutRoomEnded(false);
           onBreakoutRoomsClose();
@@ -1615,6 +1625,13 @@ const BreakoutRoomsModal: React.FC<BreakoutRoomsModalOptions> = ({
     <div className={bodyClassNames} style={bodyStyle} {...restBodyProps}>
       {controlsNode}
       {roomListNode}
+      <BreakoutTimerControls
+        running={isUpdatingBreakout}
+        durationSeconds={durationSeconds}
+        onDurationChange={setDurationSeconds}
+        onExtend={handleExtendTimer}
+        style={{ margin: '8px 0' }}
+      />
       {startButtonNode}
       {stopButtonNode}
     </div>

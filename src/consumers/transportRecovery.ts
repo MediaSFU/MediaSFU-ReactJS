@@ -53,6 +53,14 @@ export function attachTransportRecovery(transport: any, socket: any, onFailure: 
     report('recovering');
     try {
       while (current() && attempts < 2) {
+        // Connectivity may return during retry backoff. Do not restart a
+        // working connection; an already-requested restart still completes
+        // below so the client applies the server's new ICE parameters.
+        if (transport.connectionState === 'connected') {
+          attempts = 0;
+          report('connected');
+          return;
+        }
         attempts++;
         try {
           const iceParameters = await new Promise<any>((resolve, reject) => {
@@ -160,11 +168,15 @@ export function clearFailedSendState(parameters: any, transport: any, local = fa
     live['update' + kind + 'Producer']?.(null);
     live['updateTransportCreated' + kind]?.(false);
     live['update' + kind + 'AlreadyOn']?.(false);
-    // Notify room membership using the existing pause protocol, preserving
-    // users' local tracks for an explicit retry.
+    // Notify room membership using the existing pause protocol. An explicit
+    // retry reacquires capture if transport closure ends its owned track.
     live.socket?.emit('pauseProducerMedia', { mediaTag: key, roomName: live.roomName });
   }
   live.updateProducerTransport?.(null);
   live.updateTransportCreated?.(false);
-  live.showAlert?.({ message: 'Media connection could not recover. Rejoin the room to restore audio and video.', type: 'danger', duration: 10000 });
+  // A paused producer no longer exists after terminal teardown. The next
+  // explicit microphone action must capture/publish again, not resume it.
+  // audioAlreadyOn stays false: recovery never unmutes or requests capture.
+  live.updateAudioPaused?.(false);
+  live.showAlert?.({ message: 'Media connection could not recover. You can retry your microphone, or rejoin to restore audio and video.', type: 'danger', duration: 10000 });
 }

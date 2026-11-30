@@ -1,6 +1,6 @@
 {
   "name": "mediasfu-reactjs",
-  "version": "4.4.5",
+  "version": "4.6.0",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -175,6 +175,7 @@
     "check:public-sync": "node scripts/check-public-sync.mjs",
     "check:custom-ui-docs": "node scripts/check-custom-ui-docs.mjs",
     "test:screen-share-package": "node tests/screenSharePackage.test.cjs && node --experimental-vm-modules tests/screenSharePackage.test.cjs --format=esm",
+    "test:video-quality": "node tests/videoQuality.test.cjs",
     "lint": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\"",
     "lint:fix": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\" --fix",
     "build-docs": "typedoc",

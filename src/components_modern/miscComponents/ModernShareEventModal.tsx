@@ -108,6 +108,8 @@ export const ModernShareEventModal: React.FC<ModernShareEventModalProps> = ({
         show: true,
         color: copiedLink ? MediasfuColors.success : MediasfuColors.primary,
         tooltip: copiedLink ? 'Copied!' : 'Copy link',
+        // Stable accessible name while the tooltip flips to "Copied!"
+        label: 'Copy link',
       },
       {
         icon: faEnvelope,
@@ -269,8 +271,10 @@ export const ModernShareEventModal: React.FC<ModernShareEventModalProps> = ({
           </div>
           Share Event
         </h2>
-        <button 
-          style={closeButtonStyle} 
+        <button
+          type="button"
+          aria-label="Close share event modal"
+          style={closeButtonStyle}
           onClick={onShareEventClose}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)';
@@ -356,6 +360,8 @@ export const ModernShareEventModal: React.FC<ModernShareEventModalProps> = ({
                         position="top"
                       >
                         <button
+                          type="button"
+                          aria-label={button.label || button.tooltip || 'Share'}
                           onClick={() => handleShare(button)}
                           style={{
                             display: 'flex',
@@ -397,6 +403,8 @@ export const ModernShareEventModal: React.FC<ModernShareEventModalProps> = ({
                     position="top"
                   >
                     <button
+                      type="button"
+                      aria-label={button.label || button.tooltip || 'Share'}
                       onClick={() => handleShare(button)}
                       style={{
                         display: 'flex',

@@ -1,10 +1,12 @@
 import { applyBackgroundBlur, applyVirtualBackground, clearVirtualBackground } from './virtualBackground';
 
+const mockSegmentation: { onResults: ((results: any) => void) | null; options: any[] } = { onResults: null, options: [] };
+
 jest.mock('@mediapipe/selfie_segmentation', () => ({
   SelfieSegmentation: class {
-    setOptions() {}
+    setOptions(options: any) { mockSegmentation.options.push(options); }
     async initialize() {}
-    onResults() {}
+    onResults(handler: (results: any) => void) { mockSegmentation.onResults = handler; }
     async send() {}
     close() {}
   },
@@ -20,7 +22,8 @@ class FakeTrack {
   constructor(public id: string) {}
   clone() { return new FakeTrack(`${this.id}-clone-${++this.count}`); }
   stop() { this.readyState = 'ended'; }
-  getSettings() { return { width: 640, height: 360 }; }
+  // An upright phone: settings stay landscape while frames arrive portrait.
+  getSettings() { return { width: 1280, height: 720 }; }
   addEventListener() {}
   removeEventListener() {}
 }
@@ -33,18 +36,28 @@ class FakeStream {
   addTrack(track: FakeTrack) { this.tracks.push(track); }
 }
 
+let canvases: any[] = [];
+
 beforeEach(() => {
+  canvases = [];
+  mockSegmentation.onResults = null;
+  mockSegmentation.options = [];
   (global as any).MediaStream = FakeStream;
   Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: () => 1 });
   Object.defineProperty(window, 'cancelAnimationFrame', { configurable: true, value: () => {} });
-  const canvas = () => ({
+  const canvas = () => canvases[canvases.push({
     width: 0, height: 0,
     getContext: () => ({
       save() {}, restore() {}, clearRect() {}, drawImage() {}, createPattern() { return null; }, fillRect() {},
     }),
     captureStream: () => new FakeStream([new FakeTrack('processed')]),
+  }) - 1];
+  const video = () => ({
+    autoplay: false, muted: false, playsInline: false, readyState: 4, srcObject: null,
+    videoWidth: 720, videoHeight: 1280,
+    play: () => Promise.resolve(),
+    addEventListener() {}, removeEventListener() {},
   });
-  const video = () => ({ autoplay: false, muted: false, playsInline: false, readyState: 4, srcObject: null, play: () => Promise.resolve() });
   // Keep the real document's visibility listeners used by the frame loop.
   jest.spyOn(document, 'createElement').mockImplementation(((tag: string) => tag === 'video' ? video() : canvas()) as any);
 });
@@ -98,5 +111,30 @@ test('applies background blur through the same processed-track lifecycle', async
   expect(applied).toMatchObject({ ok: true });
   expect(applied.stream?.getVideoTracks()[0]?.id).toBe('processed');
   expect(parameters.keepBackground).toBe(true);
+  await clearVirtualBackground({ parameters });
+});
+
+test('publishes at the delivered portrait frame size and follows rotation', async () => {
+  const camera = new FakeStream([new FakeTrack('upright')]);
+  const parameters: any = {
+    localStreamVideo: camera,
+    updateVirtualStream: () => {},
+    updateProcessedStream: () => {},
+    updateKeepBackground: () => {},
+  };
+
+  const applied = await applyBackgroundBlur({ parameters, publish: false });
+  expect(applied).toMatchObject({ ok: true });
+  const output = canvases[canvases.length - 1];
+  expect([output.width, output.height]).toEqual([720, 1280]);
+  expect(mockSegmentation.options).toEqual([{ modelSelection: 0, selfieMode: false }]);
+
+  mockSegmentation.onResults!({ image: { width: 1280, height: 720 }, segmentationMask: {} });
+  expect([output.width, output.height]).toEqual([1280, 720]);
+  expect(mockSegmentation.options[mockSegmentation.options.length - 1]).toEqual({ modelSelection: 1, selfieMode: false });
+
+  const optionCalls = mockSegmentation.options.length;
+  mockSegmentation.onResults!({ image: { width: 1280, height: 720 }, segmentationMask: {} });
+  expect(mockSegmentation.options).toHaveLength(optionCalls);
   await clearVirtualBackground({ parameters });
 });

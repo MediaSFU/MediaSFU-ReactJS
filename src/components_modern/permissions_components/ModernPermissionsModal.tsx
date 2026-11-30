@@ -780,6 +780,8 @@ export const ModernPermissionsModal: React.FC<ModernPermissionsModalProps> = ({
 
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onPermissionsClose}
       isDarkMode={isDarkMode}
       borderRadius={isSidebarMode ? 0 : MediasfuBorders.xl}
       blur={enableGlassmorphism && !isSidebarMode ? 20 : 0}
@@ -822,7 +824,7 @@ export const ModernPermissionsModal: React.FC<ModernPermissionsModalProps> = ({
 
   return (
     <>
-      <div style={overlayStyle} onClick={onPermissionsClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onPermissionsClose} />
       {defaultContent}
     </>
   );

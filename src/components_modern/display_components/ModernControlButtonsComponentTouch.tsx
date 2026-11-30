@@ -126,6 +126,7 @@ const ModernControlButtonsComponentTouch: React.FC<
       buttonsContainerStyle={mergedContainerStyle}
       textStyle={textStyle}
       buttonStyle={buttonStyle}
+      buttonClassName={['ms-ctl', props.buttonClassName].filter(Boolean).join(' ')}
       contentWrapperProps={contentWrapperProps}
       iconWrapperProps={iconWrapperProps}
       renderButton={({ button, defaultButton }) => (

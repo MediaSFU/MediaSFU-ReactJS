@@ -11,7 +11,7 @@
  * - Room-level configuration enforcement (allowlist/blocklist)
  */
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faTimes,
@@ -47,11 +47,16 @@ import {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   fetchVoicesViaSocket,
   fetchLanguagesViaSocket,
+  getAllLanguages,
   getLanguageName,
+  groupListenerLanguages,
+  filterSpeakerLanguages,
+  AUTO_DETECT_LANGUAGES,
   type VoiceOption,
   type LanguageOption,
   type VoiceGender,
   type TTSProvider,
+  type LanguageCapabilityStack,
 } from '../../utils/translationLanguages';
 
 // ============================================================================
@@ -76,6 +81,10 @@ export interface TranslationVoiceConfig {
   sttNickName?: string;
   llmNickName?: string;
   ttsNickName?: string;
+  /** STT used for a speaker whose language the main STT cannot transcribe */
+  sttLanguageFallbackNickName?: string;
+  /** TTS used for a language the routed voice has no native voice for */
+  ttsLanguageFallbackNickName?: string;
   sttParams?: Record<string, string | number | boolean>;
   llmParams?: Record<string, string | number | boolean>;
   ttsParams?: Record<string, string | number | boolean>;
@@ -106,7 +115,10 @@ export interface TranslationRoomConfig {
   // Advanced
   maxActiveChannelsPerSpeaker: number;
   autoDetectSpokenLanguage: boolean;
-  
+
+  /** Provider stack the room translates with, used to rate languages in the pickers ('system' when unknown). */
+  languageCapabilityStack?: LanguageCapabilityStack;
+
   // Permission controls
   allowSpokenLanguageChange?: boolean;
   allowListenLanguageChange?: boolean;
@@ -193,6 +205,12 @@ export interface TranslationSettingsModalOptions {
 
   /** User's voice clones passed from the app level */
   userVoiceClones?: Array<{ id?: string; providerVoiceId?: string; voiceId?: string; name?: string; provider?: string; isDefault?: boolean }>;
+
+  /**
+   * Provider stack used to rate languages in the pickers: 'system' (default), 'demo', or a custom
+   * `{ stt, llm, tts }` stack. Overrides `translationConfig.languageCapabilityStack`.
+   */
+  languageCapabilityStack?: LanguageCapabilityStack;
 }
 
 export interface TranslationSettingsModalProps extends TranslationSettingsModalOptions {
@@ -222,46 +240,31 @@ export interface TranslationSettingsModalProps extends TranslationSettingsModalO
 // Language Data
 // ============================================================================
 
-const COMMON_LANGUAGES = [
-  { code: 'en', name: 'English' },
-  { code: 'es', name: 'Spanish' },
-  { code: 'fr', name: 'French' },
-  { code: 'de', name: 'German' },
-  { code: 'it', name: 'Italian' },
-  { code: 'pt', name: 'Portuguese' },
-  { code: 'nl', name: 'Dutch' },
-  { code: 'ru', name: 'Russian' },
-  { code: 'zh', name: 'Chinese' },
-  { code: 'ja', name: 'Japanese' },
-  { code: 'ko', name: 'Korean' },
-  { code: 'ar', name: 'Arabic' },
-  { code: 'hi', name: 'Hindi' },
-  { code: 'bn', name: 'Bengali' },
-  { code: 'tr', name: 'Turkish' },
-  { code: 'pl', name: 'Polish' },
-  { code: 'vi', name: 'Vietnamese' },
-  { code: 'th', name: 'Thai' },
-  { code: 'id', name: 'Indonesian' },
-  { code: 'ms', name: 'Malay' },
-  { code: 'sw', name: 'Swahili' },
-  { code: 'yo', name: 'Yoruba' },
-  { code: 'ha', name: 'Hausa' },
-  { code: 'ig', name: 'Igbo' },
-  { code: 'zu', name: 'Zulu' },
-  { code: 'am', name: 'Amharic' },
-  { code: 'tw', name: 'Twi' },
-  { code: 'he', name: 'Hebrew' },
-  { code: 'fa', name: 'Persian' },
-  { code: 'uk', name: 'Ukrainian' },
-  { code: 'el', name: 'Greek' },
-  { code: 'cs', name: 'Czech' },
-  { code: 'ro', name: 'Romanian' },
-  { code: 'hu', name: 'Hungarian' },
-  { code: 'sv', name: 'Swedish' },
-  { code: 'da', name: 'Danish' },
-  { code: 'no', name: 'Norwegian' },
-  { code: 'fi', name: 'Finnish' },
-];
+/** Fallback when the server language list is unavailable: every language the SDK knows, rated below. */
+const FALLBACK_LANGUAGES: Array<{ code: string; name: string }> = getAllLanguages().map(({ code, name }) => ({ code, name }));
+
+type DropdownLanguage = { code: string; name: string; beta?: boolean };
+
+/** A labelled group of languages in a picker; collapsed groups sit behind a "Show more" toggle. */
+interface LanguageDropdownGroup {
+  key: string;
+  label: string;
+  note?: string;
+  languages: DropdownLanguage[];
+  collapsed?: boolean;
+}
+
+/** Groups listener languages by what the listener will get (voice, captions) for the room's provider stack. */
+const buildListenerGroups = (
+  languages: Array<{ code: string; name: string }>,
+  stack: LanguageCapabilityStack,
+): LanguageDropdownGroup[] => groupListenerLanguages(languages, stack).map((g) => ({
+  key: g.group,
+  label: g.label,
+  note: g.note,
+  languages: g.languages,
+  collapsed: g.group === 'captions-preview',
+}));
 
 // ============================================================================
 // Sub-Components
@@ -270,7 +273,9 @@ const COMMON_LANGUAGES = [
 interface LanguageDropdownProps {
   value: string;
   onChange: (value: string) => void;
-  languages: Array<{ code: string; name: string }>;
+  languages: DropdownLanguage[];
+  /** Grouped languages, rendered instead of `languages` when provided. */
+  languageGroups?: LanguageDropdownGroup[];
   placeholder?: string;
   disabled?: boolean;
   isDarkMode?: boolean;
@@ -278,20 +283,57 @@ interface LanguageDropdownProps {
   includeAuto?: boolean;
   /** Show "Speaker's Output" option to go back to default (for listeners) */
   includeSpeakerOutput?: boolean;
+  /** Short helper text shown under the Auto-Detect option */
+  autoDetectHint?: string;
 }
 
 const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
   value,
   onChange,
   languages,
+  languageGroups,
   placeholder = 'Select language',
   disabled = false,
   isDarkMode = true,
   includeOriginal = false,
   includeAuto = false,
   includeSpeakerOutput = false,
+  autoDetectHint,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+
+  const hasCollapsedGroups = !!languageGroups?.some((g) => g.collapsed && g.languages.length > 0);
+  // Keep a collapsed group open when it holds the current selection.
+  const expanded = showMore || !!languageGroups?.some((g) => g.collapsed && g.languages.some((l) => l.code === value));
+  const visibleGroups = languageGroups?.filter((g) => g.languages.length > 0 && (!g.collapsed || expanded));
+  const languageCount = languageGroups
+    ? languageGroups.reduce((n, g) => n + g.languages.length, 0)
+    : languages.length;
+
+  const renderLanguageOption = (lang: DropdownLanguage) => (
+    <button
+      key={lang.code}
+      onClick={() => { onChange(lang.code); setIsOpen(false); }}
+      style={{
+        width: '100%',
+        padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
+        background: value === lang.code
+          ? (isDarkMode ? MediasfuColors.primaryDark : MediasfuColors.primary)
+          : 'transparent',
+        color: value === lang.code
+          ? '#FFFFFF'
+          : (isDarkMode ? MediasfuColors.textPrimaryDark : MediasfuColors.textPrimary),
+        border: 'none',
+        textAlign: 'left',
+        cursor: 'pointer',
+        fontSize: MediasfuTypography.bodyMedium.fontSize,
+      }}
+    >
+      {lang.name}
+      {lang.beta && <span style={{ opacity: 0.7 }}> (beta)</span>}
+    </button>
+  );
   
   const selectedLabel = useMemo(() => {
     if (value === 'speakerOutput') return "Speaker's Output";
@@ -299,8 +341,12 @@ const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
     if (!value) return placeholder;
     if (value === 'original') return 'Raw Microphone Audio';
     if (value === 'auto') return 'Auto-Detect';
+    const listed = languageGroups
+      ? languageGroups.flatMap((g) => g.languages).find((l) => l.code === value)
+      : languages.find((l) => l.code === value);
+    if (listed?.beta) return `${listed.name} (beta)`;
     return getLanguageName(value);
-  }, [value, placeholder, includeSpeakerOutput]);
+  }, [value, placeholder, includeSpeakerOutput, languageGroups, languages]);
 
   return (
     <div style={{ position: 'relative' }}>
@@ -417,8 +463,19 @@ const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
               Auto-Detect
             </button>
           )}
+          {includeAuto && autoDetectHint && (
+            <div
+              style={{
+                padding: `0 ${MediasfuSpacing.md}px ${MediasfuSpacing.xs}px`,
+                color: isDarkMode ? MediasfuColors.textMutedDark : MediasfuColors.textMuted,
+                fontSize: MediasfuTypography.bodySmall.fontSize,
+              }}
+            >
+              {autoDetectHint}
+            </div>
+          )}
           
-          {(includeSpeakerOutput || includeOriginal || includeAuto) && languages.length > 0 && (
+          {(includeSpeakerOutput || includeOriginal || includeAuto) && languageCount > 0 && (
             <div style={{
               height: 1,
               background: isDarkMode ? MediasfuColors.glassBorder(true) : MediasfuColors.divider,
@@ -426,28 +483,43 @@ const LanguageDropdown: React.FC<LanguageDropdownProps> = ({
             }} />
           )}
 
-          {languages.map((lang) => (
+          {visibleGroups
+            ? visibleGroups.map((group) => (
+              <div key={group.key} role="group" aria-label={group.label}>
+                <div
+                  style={{
+                    padding: `${MediasfuSpacing.xs}px ${MediasfuSpacing.md}px`,
+                    color: isDarkMode ? MediasfuColors.textMutedDark : MediasfuColors.textMuted,
+                    fontSize: MediasfuTypography.bodySmall.fontSize,
+                    fontWeight: 600,
+                  }}
+                >
+                  {group.label}
+                  {group.note && <span style={{ fontWeight: 400, opacity: 0.8 }}> · {group.note}</span>}
+                </div>
+                {group.languages.map(renderLanguageOption)}
+              </div>
+            ))
+            : languages.map(renderLanguageOption)}
+
+          {hasCollapsedGroups && (
             <button
-              key={lang.code}
-              onClick={() => { onChange(lang.code); setIsOpen(false); }}
+              onClick={() => setShowMore(!expanded)}
               style={{
                 width: '100%',
                 padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
-                background: value === lang.code
-                  ? (isDarkMode ? MediasfuColors.primaryDark : MediasfuColors.primary)
-                  : 'transparent',
-                color: value === lang.code
-                  ? '#FFFFFF'
-                  : (isDarkMode ? MediasfuColors.textPrimaryDark : MediasfuColors.textPrimary),
+                background: 'transparent',
+                color: isDarkMode ? MediasfuColors.primaryDark : MediasfuColors.primary,
                 border: 'none',
                 textAlign: 'left',
                 cursor: 'pointer',
-                fontSize: MediasfuTypography.bodyMedium.fontSize,
+                fontSize: MediasfuTypography.bodySmall.fontSize,
+                fontWeight: 600,
               }}
             >
-              {lang.name}
+              {expanded ? 'Show fewer languages' : 'Show more languages'}
             </button>
-          ))}
+          )}
         </div>
       )}
     </div>
@@ -459,6 +531,8 @@ interface SpeakerLanguageRowProps {
   selectedLanguage: string | null;
   onChange: (speakerId: string, language: string) => void;
   availableLanguages: Array<{ code: string; name: string }>;
+  /** Grouped listener languages; shown instead of `availableLanguages` when provided */
+  languageGroups?: LanguageDropdownGroup[];
   isDarkMode?: boolean;
   /** Only hosts can see "Raw Microphone Audio" option */
   isHost?: boolean;
@@ -469,6 +543,7 @@ const SpeakerLanguageRow: React.FC<SpeakerLanguageRowProps> = ({
   selectedLanguage,
   onChange,
   availableLanguages,
+  languageGroups,
   isDarkMode = true,
   isHost = false,
 }) => {
@@ -506,6 +581,7 @@ const SpeakerLanguageRow: React.FC<SpeakerLanguageRowProps> = ({
           value={selectedLanguage || (isHost ? 'original' : 'speakerOutput')}
           onChange={(lang) => onChange(speaker.id || speaker.name, lang)}
           languages={availableLanguages}
+          languageGroups={languageGroups}
           isDarkMode={isDarkMode}
           includeOriginal={isHost}
           includeSpeakerOutput={true}
@@ -547,6 +623,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
   canUsePersonalTranslation = false,
   personalTranslationUsername,
   userVoiceClones,
+  languageCapabilityStack,
   // Theme
   isDarkMode = true,
   enableGlassmorphism = true,
@@ -602,14 +679,15 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
   const [showManualCloneEntry, setShowManualCloneEntry] = useState(false);
   
   // Voice state (fetched from server on first modal open)
-  const [availableVoices, setAvailableVoices] = useState<{ male: VoiceOption[]; female: VoiceOption[] } | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<{ male: VoiceOption[]; female: VoiceOption[]; neutral?: VoiceOption[] } | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [dynamicLanguages, setDynamicLanguages] = useState<LanguageOption[] | null>(null);
-  const [voicesFetched, setVoicesFetched] = useState(false);
+
   const [voicesLoading, setVoicesLoading] = useState(false);
   
   // Track the current language for which voices are fetched
-  const [voicesFetchedForLang, setVoicesFetchedForLang] = useState<string | null>(null);
+  const [voiceListMessage, setVoiceListMessage] = useState('');
+  const voiceSelectionContext = useRef('');
   const roomSupportsTranslation = translationConfig?.supportTranslation === true;
   const translationAvailable = roomSupportsTranslation || canUsePersonalTranslation;
   const hasSocketEmit = typeof socket?.emit === 'function';
@@ -617,63 +695,33 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
     ? `MediaSFU will try to activate translation using ${personalTranslationUsername} credits for this joiner.`
     : 'MediaSFU will try to activate translation using your personal translation eligibility for this joiner.';
   
-  // Single consolidated effect for fetching voices
-  // Handles both initial fetch and language changes
+  // tts-voice-picker-v1: room-aware requests; ignore stale replies after any context change.
   useEffect(() => {
-    if (!isVisible || !roomName || voicesLoading) return;
-    
-    // Target language for TTS is the speaker's OUTPUT language (what they want to sound in)
-    // NOT the spoken language (what they speak) or listen language (for listeners)
-    const targetLanguage = localDefaultOutputLang || null;
-    
-    // Don't fetch until speaker has selected an output language
-    if (!targetLanguage) {
-      return;
-    }
-    
-    // Skip if we already fetched for this exact language
-    if (voicesFetchedForLang === targetLanguage) {
-      return;
-    }
-
-    if (!hasSocketEmit) {
-      setVoicesFetched(false);
-      setVoicesLoading(false);
-      return;
-    }
-    
+    if (!isVisible || !socket || typeof socket.emit !== 'function' || !roomName || !localDefaultOutputLang) return;
+    let cancelled = false;
     setVoicesLoading(true);
-    setVoicesFetchedForLang(targetLanguage);
-    
-    // Fetch voices for the target language
-    socket.emit('translation:getVoices', { 
-      roomName,
-      language: targetLanguage 
-    }, (response: { voices?: { male: VoiceOption[]; female: VoiceOption[] }; provider?: string }) => {
-      if (response.voices) {
-        setAvailableVoices(response.voices);
-      }
-      if (response.provider && response.provider !== selectedTTSProvider) {
-        setSelectedTTSProvider(response.provider as TTSProvider);
-      }
-      
-      setVoicesFetched(true);
+    setAvailableVoices(null);
+    setVoiceListMessage('');
+    fetchVoicesViaSocket(socket, 'configured', localDefaultOutputLang, roomName).then(response => {
+      if (cancelled) return;
+      const voices = response.voices || { male: [], female: [], neutral: [] };
+      const ids = [...voices.male, ...voices.female, ...(voices.neutral || [])].map(v => v.id);
+      const context = [roomName, response.provider, response.model || '', localDefaultOutputLang].join(':');
+      const changed = voiceSelectionContext.current && voiceSelectionContext.current !== context;
+      voiceSelectionContext.current = context;
+      setSelectedVoiceId(previous => !changed && typeof previous === 'string' && ids.includes(previous) ? previous : '');
+      setAvailableVoices(voices);
+      if (response.provider) setSelectedTTSProvider(response.provider as TTSProvider);
+      setVoiceListMessage(response.error || (!ids.length
+        ? 'No selectable voices for this provider, model and language. Automatic speech uses the provider default; its voice may vary.'
+        : response.truncated ? 'Showing a limited provider catalogue. Choose a voice to keep it consistent.' : 'Choose a voice to keep it consistent across phrases.'));
       setVoicesLoading(false);
     });
-    
-    // Also fetch languages on first load
-    if (!voicesFetched) {
-      fetchLanguagesViaSocket(socket, 'en')
-        .then((languages) => {
-          if (languages && languages.length > 0) {
-            setDynamicLanguages(languages);
-          }
-        })
-        .catch((err) => {
-          console.error('[TranslationSettingsModal] Failed to fetch languages:', err);
-        });
-    }
-  }, [hasSocketEmit, isVisible, socket, roomName, localDefaultOutputLang, voicesFetchedForLang, voicesLoading, translationConfig, selectedTTSProvider, voicesFetched]);
+    fetchLanguagesViaSocket(socket, 'en').then(languages => {
+      if (!cancelled && languages?.length) setDynamicLanguages(languages);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [isVisible, socket, roomName, localDefaultOutputLang, translationConfig]);
 
   // Mount animation
   useEffect(() => {
@@ -716,9 +764,9 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
   }, [lastSpokenChange, lastListenChange]);
 
   // Get available languages based on room config
-  // Use dynamicLanguages from socket if available, otherwise fall back to COMMON_LANGUAGES
+  // Use dynamicLanguages from socket if available, otherwise fall back to the full SDK list
   const baseLanguages = useMemo(() => {
-    return dynamicLanguages || COMMON_LANGUAGES;
+    return dynamicLanguages || FALLBACK_LANGUAGES;
   }, [dynamicLanguages]);
 
   const availableSpokenLanguages = useMemo(() => {
@@ -758,6 +806,35 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
     
     return baseLanguages;
   }, [translationConfig, baseLanguages]);
+
+  // Rate languages for the room's provider stack ('system' unless the room or app says otherwise).
+  const capabilityStack: LanguageCapabilityStack =
+    languageCapabilityStack || translationConfig?.languageCapabilityStack || 'system';
+
+  // Speaker list: languages that transcribe well; basic support is listed as beta.
+  // Falls back to the room's list if the rating would leave nothing to pick.
+  const speakerLanguages = useMemo<DropdownLanguage[]>(() => {
+    const listed = filterSpeakerLanguages(availableSpokenLanguages, capabilityStack);
+    return listed.length > 0 || availableSpokenLanguages.length === 0 ? listed : availableSpokenLanguages;
+  }, [availableSpokenLanguages, capabilityStack]);
+
+  // Listener list: grouped by natural voice / captions + basic voice / captions only, preview behind "Show more".
+  const listenerLanguageGroups = useMemo<LanguageDropdownGroup[] | undefined>(() => {
+    const groups = buildListenerGroups(availableListenLanguages, capabilityStack);
+    return groups.length > 0 ? groups : undefined;
+  }, [availableListenLanguages, capabilityStack]);
+
+  // Output language (what everyone hears) follows the listener grouping.
+  const outputLanguageGroups = useMemo(
+    () => buildListenerGroups(availableSpokenLanguages.filter(lang => lang.code !== localSpokenLanguage), capabilityStack),
+    [availableSpokenLanguages, localSpokenLanguage, capabilityStack]
+  );
+  const [showMoreOutputLanguages, setShowMoreOutputLanguages] = useState(false);
+
+  const autoDetectHint = useMemo(() => {
+    const examples = AUTO_DETECT_LANGUAGES.slice(0, 4).map(code => getLanguageName(code)).join(', ');
+    return `Reliable for ${AUTO_DETECT_LANGUAGES.length} languages, including ${examples}. For other languages, choose yours for accurate translation.`;
+  }, []);
 
   // Other participants (excluding self)
   const otherParticipants = useMemo(() => {
@@ -921,6 +998,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
     perSpeakerMode, socket, roomName, audioProducerId,
     updateMySpokenLanguage, updateMySpokenLanguageEnabled, updateMyDefaultOutputLanguage, updateMyDefaultListenLanguage, updateListenPreferences,
     showAlert, onClose, lastSpokenChange, lastListenChange,
+    voiceSelectionMode, selectedVoiceId, selectedVoiceGender, selectedTTSProvider, voiceCloneConfig,
   ]);
 
   // Helper to compare maps
@@ -1116,7 +1194,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
           fontSize: MediasfuTypography.bodySmall.fontSize,
         }}
       >
-        Optionally specify your spoken language (helps auto-detection). Then choose an output language to have your voice translated for everyone.
+        Choose the language you speak for the most accurate translation. Then choose an output language to have your voice translated for everyone.
       </p>
 
       {spokenCooldown > 0 && (
@@ -1156,10 +1234,22 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
         <LanguageDropdown
           value={localSpokenLanguage}
           onChange={setLocalSpokenLanguage}
-          languages={availableSpokenLanguages}
+          languages={speakerLanguages}
           isDarkMode={isDarkMode}
           includeAuto={translationConfig?.autoDetectSpokenLanguage}
+          autoDetectHint={autoDetectHint}
         />
+        {translationConfig?.autoDetectSpokenLanguage && localSpokenLanguage === 'auto' && (
+          <p
+            style={{
+              margin: `${MediasfuSpacing.xs}px 0 0`,
+              color: isDarkMode ? MediasfuColors.textMutedDark : MediasfuColors.textMuted,
+              fontSize: MediasfuTypography.bodySmall.fontSize,
+            }}
+          >
+            {autoDetectHint}
+          </p>
+        )}
       </div>
 
       <div
@@ -1294,14 +1384,42 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
               }}
             >
               <option value="">No translation (speak in my original language)</option>
-              {availableSpokenLanguages
-                .filter(lang => lang.code !== localSpokenLanguage) // Don't show current spoken language
-                .map(lang => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.name}
-                  </option>
+              {/* Keep a current choice visible even when it is not in any rated group */}
+              {localDefaultOutputLang
+                && !outputLanguageGroups.some(group => group.languages.some(lang => lang.code === localDefaultOutputLang)) && (
+                <option value={localDefaultOutputLang}>{getLanguageName(localDefaultOutputLang)}</option>
+              )}
+              {outputLanguageGroups
+                .filter(group => !group.collapsed || showMoreOutputLanguages
+                  || group.languages.some(lang => lang.code === localDefaultOutputLang))
+                .map(group => (
+                  <optgroup key={group.key} label={group.note ? `${group.label} · ${group.note}` : group.label}>
+                    {group.languages.map(lang => (
+                      <option key={lang.code} value={lang.code}>
+                        {lang.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
             </select>
+            {outputLanguageGroups.some(group => group.collapsed) && (
+              <button
+                type="button"
+                onClick={() => setShowMoreOutputLanguages(v => !v)}
+                style={{
+                  marginTop: MediasfuSpacing.xs,
+                  padding: 0,
+                  background: 'transparent',
+                  border: 'none',
+                  color: isDarkMode ? MediasfuColors.primaryDark : MediasfuColors.primary,
+                  cursor: 'pointer',
+                  fontSize: MediasfuTypography.bodySmall.fontSize,
+                  fontWeight: 600,
+                }}
+              >
+                {showMoreOutputLanguages ? 'Show fewer languages' : 'Show more languages'}
+              </button>
+            )}
           </div>
 
           {localDefaultOutputLang && localDefaultOutputLang !== localSpokenLanguage && (
@@ -1472,8 +1590,9 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                       Select Voice {voicesLoading && <FontAwesomeIcon icon={faSpinner} spin style={{ marginLeft: 6 }} />}
                     </label>
                     
+                    {voiceListMessage && <p role="status" style={{ color: isDarkMode ? MediasfuColors.textMutedDark : MediasfuColors.textMuted, fontSize: 13 }}>{voiceListMessage}</p>}
                     {availableVoices && !voicesLoading ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: MediasfuSpacing.sm }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: MediasfuSpacing.sm, maxHeight: 320, overflowY: 'auto' }}>
                         {/* Female Voices */}
                         {availableVoices.female.length > 0 && (
                           <div>
@@ -1486,7 +1605,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                               👩 Female Voices
                             </span>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: MediasfuSpacing.xs }}>
-                              {availableVoices.female.slice(0, 6).map((voice) => (
+                              {availableVoices.female.map((voice) => (
                                 <button
                                   key={voice.id}
                                   onClick={() => setSelectedVoiceId(voice.id)}
@@ -1524,7 +1643,44 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                               👨 Male Voices
                             </span>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: MediasfuSpacing.xs }}>
-                              {availableVoices.male.slice(0, 6).map((voice) => (
+                              {availableVoices.male.map((voice) => (
+                                <button
+                                  key={voice.id}
+                                  onClick={() => setSelectedVoiceId(voice.id)}
+                                  style={{
+                                    padding: `${MediasfuSpacing.xs}px ${MediasfuSpacing.sm}px`,
+                                    background: selectedVoiceId === voice.id
+                                      ? (isDarkMode ? MediasfuColors.primaryDark : MediasfuColors.primary)
+                                      : (isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'),
+                                    color: selectedVoiceId === voice.id
+                                      ? '#FFFFFF'
+                                      : (isDarkMode ? MediasfuColors.textPrimaryDark : MediasfuColors.textPrimary),
+                                    border: 'none',
+                                    borderRadius: MediasfuBorders.sm,
+                                    cursor: 'pointer',
+                                    fontSize: MediasfuTypography.bodySmall.fontSize,
+                                    transition: `all ${MediasfuAnimations.fast}ms ease`,
+                                  }}
+                                >
+                                  {voice.name}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* Other Voices */}
+                        {(availableVoices.neutral || []).length > 0 && (
+                          <div>
+                            <span style={{ 
+                              fontSize: '12px', 
+                              color: isDarkMode ? MediasfuColors.textMutedDark : MediasfuColors.textMuted,
+                              display: 'block',
+                              marginBottom: MediasfuSpacing.xs,
+                            }}>
+                              ◉ Other Voices
+                            </span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: MediasfuSpacing.xs }}>
+                              {(availableVoices.neutral || []).map((voice) => (
                                 <button
                                   key={voice.id}
                                   onClick={() => setSelectedVoiceId(voice.id)}
@@ -2101,6 +2257,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
             value={localDefaultListen || (islevel === '2' ? 'original' : 'speakerOutput')}
             onChange={(lang) => setLocalDefaultListen(lang === 'original' || lang === 'speakerOutput' ? null : lang)}
             languages={availableListenLanguages}
+            languageGroups={listenerLanguageGroups}
             isDarkMode={isDarkMode}
             includeOriginal={islevel === '2'}
             includeSpeakerOutput={true}
@@ -2141,6 +2298,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                 selectedLanguage={localListenPrefs.get(p.id || p.name) || null}
                 onChange={handleSpeakerPreferenceChange}
                 availableLanguages={availableListenLanguages}
+                languageGroups={listenerLanguageGroups}
                 isDarkMode={isDarkMode}
                 isHost={islevel === '2'}
               />
@@ -2385,6 +2543,8 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
 
   const defaultContent = (
     <GlassmorphicContainer
+      surface="modal"
+      onDismiss={onClose}
       isDarkMode={isDarkMode}
       borderRadius={MediasfuBorders.xl}
       blur={enableGlassmorphism ? 20 : 0}
@@ -2405,7 +2565,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
 
   return (
     <>
-      <div style={overlayStyle} onClick={onClose} />
+      <div className="ms-backdrop" style={overlayStyle} onClick={onClose} />
       {renderContent ? renderContent({ defaultContent }) : defaultContent}
     </>
   );

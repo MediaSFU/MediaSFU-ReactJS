@@ -1,3 +1,5 @@
+import { hintHeadlessStart, reportPreJoinError } from '../../methods/utils/developerHints';
+import type { OnPreJoinErrorType } from '../../methods/utils/developerHints';
 import React, { useState, useRef, useEffect, useCallback } from "react";
 const joinClassNames = (
   ...classes: Array<string | undefined | null | false>
@@ -102,6 +104,11 @@ const EMPTY_CREDENTIALS: Credentials = {
 };
 
 export interface PreJoinPageOptions {
+  /**
+   * Called when a room could not be created or joined. Needed most with `returnUI={false}`, where no form shows the
+   * reason. Without it, the reason goes to the browser console.
+   */
+  onPreJoinError?: OnPreJoinErrorType;
   localLink?: string;
   connectMediaSFU?: boolean;
   parameters: PreJoinPageParameters;
@@ -526,6 +533,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
   returnUI = false,
   noUIPreJoinOptions,
   createMediaSFURoom = createRoomOnMediaSFU,
+  onPreJoinError,
   joinMediaSFURoom = joinRoomOnMediaSFU,
   containerProps,
   logoContainerProps,
@@ -558,8 +566,28 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
   const [eventType, setEventType] = useState<string>("");
   const [capacity, setCapacity] = useState<string>("");
   const [eventID, setEventID] = useState<string>("");
-  const [error, setError] = useState<string>("");
+  const [error, setErrorText] = useState<string>("");
   const pending = useRef(false);
+  const attempt = useRef<'create' | 'join' | 'start'>('start');
+
+  // One place for every failure: the form is usable again, and an app without the form is told.
+  const setError = (text: string, refusal?: { code?: string; status?: number } | null) => {
+    // The built-in requests already start with "Unable to ...": say it once.
+    const message = text.replace(/^Unable to (?:create|join) room\. (?=Unable to )/, "");
+    if (message) {
+      pending.current = false;
+      reportPreJoinError(
+        {
+          action: attempt.current,
+          message: message.trim(),
+          ...(refusal?.code ? { code: refusal.code } : {}),
+          ...(refusal?.status ? { status: refusal.status } : {}),
+        },
+        { returnUI, onPreJoinError },
+      );
+    }
+    setErrorText(message);
+  };
 
   const localConnected = useRef(false);
   const localData = useRef<ResponseLocalConnectionData | undefined>(undefined);
@@ -578,6 +606,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
     updateMember,
   } = parameters;
 
+  // Your own create or join function goes to your server, which holds the key: then none is needed here.
   const hasCloudCredentials = (candidate: Credentials = credentials) => {
     return Boolean(candidate.apiUserName?.trim() && candidate.apiKey?.trim());
   };
@@ -599,6 +628,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       return;
     }
     pending.current = true;
+    attempt.current = "create";
     let payload = {} as CreateMediaSFURoomOptions;
     if (returnUI) {
       if (!name || !duration || !eventType || !capacity) {
@@ -629,7 +659,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       }
     }
 
-    if (!localLink && !hasCloudCredentials()) {
+    if (!localLink && createMediaSFURoom === createRoomOnMediaSFU && !hasCloudCredentials()) {
       failMissingCloudCredentials();
       return;
     }
@@ -897,6 +927,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       return;
     }
     pending.current = true;
+    attempt.current = "join";
     let payload = {} as JoinMediaSFURoomOptions;
     if (returnUI) {
       if (!name || !eventID) {
@@ -940,7 +971,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       return;
     }
 
-    if (!hasCloudCredentials()) {
+    if (joinMediaSFURoom === joinRoomOnMediaSFU && !hasCloudCredentials()) {
       failMissingCloudCredentials();
       return;
     }
@@ -972,7 +1003,8 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
               ? response.data.error
               : ""
             : ""
-        }`
+        }`,
+        response.data && "error" in response.data ? response.data : null
       );
     }
   };
@@ -1066,7 +1098,8 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
               ? response.data.error
               : ""
             : ""
-        }`
+        }`,
+        response.data && "error" in response.data ? response.data : null
       );
     }
   };
@@ -1120,6 +1153,18 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
     }
   };
 
+  const startWithoutForm = () => {
+    if (!noUIPreJoinOptions) return;
+    checkProceed({ returnUI, noUIPreJoinOptions }).catch((problem: Error) => {
+      setError(problem.message);
+      throw problem;
+    });
+  };
+
+  useEffect(() => {
+    if (!returnUI && !noUIPreJoinOptions) hintHeadlessStart();
+  }, []);
+
   useEffect(() => {
     if (
       localLink.length > 0 &&
@@ -1134,10 +1179,11 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
             localConnected.current = true;
 
             if (!returnUI && noUIPreJoinOptions) {
-              checkProceed({ returnUI, noUIPreJoinOptions });
+              startWithoutForm();
             }
           })
           .catch((error) => {
+            if (!returnUI) setError(`Unable to connect to ${localLink}. ${error}`);
             showAlert?.({
               message: `Unable to connect to ${localLink}. ${error}`,
               type: "danger",
@@ -1153,7 +1199,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       }
     } else if (localLink.length === 0 && !initSocket.current) {
       if (!returnUI && noUIPreJoinOptions) {
-        checkProceed({ returnUI, noUIPreJoinOptions });
+        startWithoutForm();
       }
     }
   }, []);

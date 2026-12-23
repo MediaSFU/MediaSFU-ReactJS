@@ -10,6 +10,8 @@
  * @module ModernPreJoinPage
  */
 
+import { hintHeadlessStart, reportPreJoinError } from '../../methods/utils/developerHints';
+import type { OnPreJoinErrorType } from '../../methods/utils/developerHints';
 import React, { useState, useEffect, useRef, useCallback, CSSProperties } from 'react';
 import {
   CreateMediaSFURoomOptions,
@@ -53,6 +55,11 @@ import { resolveSignAssistUi } from '../sign_assist_components/signAssistOptions
 import { useSignAssistLanguages } from '../sign_assist_components/useSignAssist';
 
 export interface ModernPreJoinPageOptions {
+  /**
+   * Called when a room could not be created or joined. Needed most with `returnUI={false}`, where no form shows the
+   * reason. Without it, the reason goes to the browser console.
+   */
+  onPreJoinError?: OnPreJoinErrorType;
   localLink?: string;
   connectMediaSFU?: boolean;
   parameters: PreJoinPageParameters;
@@ -94,6 +101,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   returnUI = true,
   noUIPreJoinOptions,
   createMediaSFURoom = createRoomOnMediaSFU,
+  onPreJoinError,
   joinMediaSFURoom = joinRoomOnMediaSFU,
   isDarkMode = true,
   enableSignAssist = false,
@@ -123,7 +131,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   const [eventType, setEventType] = useState('');
   const [capacity, setCapacity] = useState('');
   const [eventID, setEventID] = useState('');
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
   const [isMounted, setIsMounted] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const showSignAssist = enableSignAssist && !localLink;
@@ -145,6 +153,26 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   const chosenOutputLanguage = signOutputLanguage ?? signAssistOptions?.outputLanguage;
 
   const pending = useRef(false);
+  const attempt = useRef<'create' | 'join' | 'start'>('start');
+
+  // One place for every failure: the form is usable again, and an app without the form is told.
+  const setError = (text: string, refusal?: { code?: string; status?: number } | null) => {
+    // The built-in requests already start with "Unable to ...": say it once.
+    const message = text.replace(/^Unable to (?:create|join) room\. (?=Unable to )/, '');
+    if (message) {
+      pending.current = false;
+      reportPreJoinError(
+        {
+          action: attempt.current,
+          message: message.trim(),
+          ...(refusal?.code ? { code: refusal.code } : {}),
+          ...(refusal?.status ? { status: refusal.status } : {}),
+        },
+        { returnUI, onPreJoinError },
+      );
+    }
+    setErrorText(message);
+  };
 
   const validateDisplayName = async (displayName: string) => {
     const isValidDisplayName =
@@ -267,6 +295,11 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       updateIsLoadingModalVisible(false);
       const refusal = response.data && 'error' in response.data ? response.data : null;
       if (payload.signAssist && refusal?.code && signAssistRefusalCopy(refusal.code)) {
+        pending.current = false;
+        reportPreJoinError(
+          { action: 'create', message: refusal.error, code: refusal.code, ...(refusal.status ? { status: refusal.status } : {}) },
+          { returnUI, onPreJoinError },
+        );
         setSignRefusal({ code: refusal.code, message: refusal.error });
         return response;
       }
@@ -277,7 +310,8 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
               ? response.data.error
               : ''
             : ''
-        }`
+        }`,
+        response.data && 'error' in response.data ? response.data : null
       );
     }
   };
@@ -287,6 +321,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       return;
     }
     pending.current = true;
+    attempt.current = 'create';
     setError('');
     setSignRefusal(null);
     
@@ -596,6 +631,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       return;
     }
     pending.current = true;
+    attempt.current = 'join';
     setError('');
     
     let payload = {} as JoinMediaSFURoomOptions;
@@ -671,7 +707,8 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
               ? response.data.error
               : ''
             : ''
-        }`
+        }`,
+        response.data && 'error' in response.data ? response.data : null
       );
     }
   };
@@ -711,6 +748,18 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
     }
   }, []);
 
+  const startWithoutForm = () => {
+    if (!noUIPreJoinOptions) return;
+    checkProceed({ returnUI, noUIPreJoinOptions }).catch((problem: Error) => {
+      setError(problem.message);
+      throw problem;
+    });
+  };
+
+  useEffect(() => {
+    if (!returnUI && !noUIPreJoinOptions) hintHeadlessStart();
+  }, []);
+
   // Connect to local socket if localLink is provided
   useEffect(() => {
     if (localLink.length > 0 && !localConnected.current && !initSocket.current) {
@@ -725,11 +774,12 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
               updateLocalSocket?.(response.socket);
 
               if (!returnUI && noUIPreJoinOptions) {
-                checkProceed({ returnUI, noUIPreJoinOptions });
+                startWithoutForm();
               }
             }
           })
           .catch((error) => {
+            if (!returnUI) setError(`Unable to connect to ${localLink}. ${error}`);
             showAlert?.({
               message: `Unable to connect to ${localLink}. ${error}`,
               type: 'danger',
@@ -745,7 +795,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       }
     } else if (localLink.length === 0 && !initSocket.current) {
       if (!returnUI && noUIPreJoinOptions) {
-        checkProceed({ returnUI, noUIPreJoinOptions });
+        startWithoutForm();
       }
     }
   }, []);

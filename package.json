@@ -1,6 +1,6 @@
 {
   "name": "mediasfu-reactjs",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "private": false,
   "publishConfig": {
     "access": "public",
@@ -175,7 +175,7 @@
     "lint": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\"",
     "lint:fix": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\" --fix",
     "build-docs": "typedoc",
-    "prepack": "npm run buildnpm && npm run test:screen-share-package && node tests/backgroundBlurPackage.test.cjs"
+    "prepack": "node tests/readmeSignLanguage.test.cjs && npm run buildnpm && npm run test:screen-share-package && node tests/backgroundBlurPackage.test.cjs"
   },
   "eslintConfig": {
     "extends": [

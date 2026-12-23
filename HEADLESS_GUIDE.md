@@ -65,7 +65,6 @@ import type { ComponentProps } from 'react';
 import {
   AudioGrid,
   ModernMediasfuGeneric,
-  PreJoinPage,
   useMediasfuHeadless,
 } from 'mediasfu-reactjs';
 
@@ -83,9 +82,8 @@ export function Call(proxy: ProxyProps) {
       <div style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>
         <ModernMediasfuGeneric
           {...proxy}
-          credentials={{ apiUserName: 'client00', apiKey: '0'.repeat(64) }}
-          PrejoinPage={PreJoinPage}
           returnUI={false}
+          onPreJoinError={(error) => alert(error.message)}
           noUIPreJoinOptions={{
             action: 'create',
             userName: 'Ava',

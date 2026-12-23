@@ -1,3 +1,4 @@
+import { hintCredentials } from './developerHints';
 import { CreateJoinRoomError, CreateJoinRoomResponse, CreateJoinRoomType, CreateMediaSFURoomOptions, JoinMediaSFURoomOptions } from '../../@types/types';
 import { resolveMediaSFURoomApi } from './resolveMediaSFURoomApi';
 import { buildMediaSFURequestBody, readMediaSFURefusal, readMediaSFUReply } from './mediaSFURequest';
@@ -79,6 +80,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
     apiKey,
     localLink = '',
     roomsEndpoint = '',
+    idempotencyKey,
 }: {
     payload: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions;
     apiUserName: string;
@@ -86,6 +88,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
     localLink?: string;
     /** Full Cloud rooms endpoint or compatible backend proxy URL. */
     roomsEndpoint?: string;
+    idempotencyKey?: string;
 }): Promise<{
     data: CreateJoinRoomResponse | CreateJoinRoomError | null;
     success: boolean;
@@ -125,6 +128,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
             apiKey.length !== 64 ||
             apiUserName.length < 6
         ) {
+            hintCredentials();
             return { data: { error: 'Invalid credentials' }, success: false };
         }
 
@@ -156,6 +160,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
             headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiUserName}:${apiKey}`,
+                ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
             },
             // Typed fields as given, plus `extra` fields the typed ones do not set.
             body: JSON.stringify(buildMediaSFURequestBody(payload)),

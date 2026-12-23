@@ -53,6 +53,7 @@
 ## 📖 Table of Contents
 
 - [Start Here](#start-here)
+- [The options you need first](#the-options-you-need-first)
 - [Backend Requirement](#backend-requirement)
 - [Common questions](#common-questions)
 - [Troubleshooting](#troubleshooting)
@@ -75,6 +76,59 @@
 - [Host leave and rejoin](#host-leave-and-rejoin)
 - [SDKs across frameworks](#sdks-across-frameworks)
 - [Detailed Documentation](#-detailed-documentation)
+
+## Sign language in every conversation
+
+<a href="https://mediasfu.com/sign-language"><img align="right" width="220" src="https://mediasfu.com/images/usecases/sign-assist-signer-560.webp" alt="A woman signs hello to her camera"></a>
+
+Deaf and hearing people meet in the same room, each in their own language.
+
+- **Speech becomes signing.** A 3D avatar signs what people say, in American (ASL) or British Sign Language (BSL).
+- **Signing becomes captions and a voice (beta).** Someone signs ASL to an ordinary camera, one sign at a time for now. Everyone reads it, and can hear it, in English or over 90 other languages.
+- **One field on your server.** Your app doesn't change: the room it already shows has the avatar and the captions.
+
+```ts
+// On your server, with your account's API key: npm install mediasfu-shared
+import {
+  createRoomOnMediaSFU,
+  getSignAssistOnMediaSFU,
+  stopSignAssistOnMediaSFU,
+} from 'mediasfu-shared/methods';
+
+const account = {
+  apiUserName: process.env.MEDIASFU_API_USERNAME!,
+  apiKey: process.env.MEDIASFU_API_KEY!,
+};
+
+const created = await createRoomOnMediaSFU({
+  payload: {
+    action: 'create', userName: 'dana', duration: 60, capacity: 10, eventType: 'conference',
+    signAssist: {
+      signers: ['dana'],
+      avatar: true,
+      voice: true, // also speak what is signed
+      outputLanguage: 'es', // captions and voice from signing; English when left out
+    },
+  },
+  ...account,
+});
+
+if (!created.success || !created.data || !('roomName' in created.data)) {
+  throw new Error(JSON.stringify(created.data)); // for example SIGN_ASSIST_NOT_ENABLED
+}
+const { roomName } = created.data;
+
+// While the room runs: state, minutes and charge so far. Or stop it early.
+await getSignAssistOnMediaSFU({ roomName, ...account });
+await stopSignAssistOnMediaSFU({ roomName, ...account });
+```
+
+`signers` are the user names whose signing is read. For BSL, use `signLanguage: 'bfi'` with `signers: []`: the avatar signs
+what is said.
+
+In meetings from $0.06 a minute, on any paid plan. We turn it on for your account when you ask.
+
+**[See it](https://mediasfu.com/sign-language)** · **[API](https://mediasfu.com/sign-language-api)** · **[Guide](https://mediasfu.com/docs/usage/sign-assist/)** · **[Request access](https://mediasfu.com/support)**
 
 ## Build real-time communication into React
 
@@ -152,16 +206,114 @@ export default function App() {
 > [Backend Requirement](#backend-requirement). Never ship a privileged API key
 > in a browser bundle.
 
-Prefer the classic interface? `MediasfuGeneric` accepts the same props:
+In a new Vite app, replace everything in `src/index.css` with `body { margin: 0; }`. The template's own page styles
+would push the room to one side.
+
+Prefer the classic interface? `MediasfuGeneric` takes the same options, plus the page that creates or joins a room:
 
 ```tsx
-import { MediasfuGeneric } from "mediasfu-reactjs";
+import { MediasfuGeneric, PreJoinPage } from "mediasfu-reactjs";
 
 <MediasfuGeneric
+  PrejoinPage={PreJoinPage}
   credentials={{ apiUserName: "your-api-username", apiKey: "your-api-key" }}
   connectMediaSFU={true}
 />;
 ```
+
+Without `PrejoinPage`, the classic rooms open a page that asks for an existing room's token.
+
+## The options you need first
+
+| You want to | Option |
+| --- | --- |
+| Try it on your own computer | `credentials` |
+| Keep the key on your server | `createMediaSFURoom` and `joinMediaSFURoom`, both |
+| Use your own MediaSFU Open server | `localLink` |
+| Skip the form: name and room come from your app | `returnUI={false}` with `noUIPreJoinOptions`, and `renderUIExternally` for our screens ([example](#skip-the-join-form)) |
+| Show your own logo on the form | `imgSrc` |
+| Hide or change a button, a card or a window | `uiOverrides` ([example](#hide-a-button)) |
+| Put the room into a part of your page | `containerWidthFraction`, `containerHeightFraction` |
+| Know why a room did not start | `onPreJoinError` |
+| Know when the call is over, and stay on your page | `onRoomEnded`, `reloadOnExit={false}` ([example](#know-when-the-room-ended)) |
+| Build every screen yourself | `useMediasfuHeadless()` with `returnUI={false}` |
+
+Every option is explained in your editor when you point at it. A misspelt one is named in the browser console.
+
+### Skip the join form
+
+Your app knows the person and the room. Start the room from there and show the complete MediaSFU screen:
+
+```tsx
+import {
+  ModernMediasfuGeneric,
+  ModernMediasfuGenericHead,
+  useMediasfuHeadless,
+} from "mediasfu-reactjs";
+import { createRoom, joinRoom } from "./room-gateway"; // your two functions, see Backend Requirement
+
+export function Call({ roomName, userName }: { roomName: string; userName: string }) {
+  const room = useMediasfuHeadless();
+  return (
+    <>
+      <ModernMediasfuGeneric
+        createMediaSFURoom={createRoom}
+        joinMediaSFURoom={joinRoom}
+        returnUI={false}
+        renderUIExternally
+        noUIPreJoinOptions={{ action: "join", meetingID: roomName, userName }}
+        onPreJoinError={(error) => alert(error.message)}
+        sourceParameters={room.sourceParameters}
+        updateSourceParameters={room.updateSourceParameters}
+        onMediaChanged={room.onMediaChanged}
+      />
+      <ModernMediasfuGenericHead parameters={room} />
+    </>
+  );
+}
+```
+
+To create the room instead, pass
+`{ action: "create", userName, duration: 60, capacity: 10, eventType: "conference" }`. A `userName` has 2 to 10 letters
+or digits and starts with a letter.
+
+### Hide a button
+
+`uiOverrides` replaces one part and keeps the rest. This removes screen sharing from the control bar:
+
+```tsx
+import { ControlButtonsComponent, ModernMediasfuGeneric } from "mediasfu-reactjs";
+import type { MediasfuUICustomOverrides } from "mediasfu-reactjs";
+
+// Outside the component, so that it stays the same object between renders.
+const overrides: MediasfuUICustomOverrides = {
+  controlButtons: {
+    render: (props) => (
+      <ControlButtonsComponent
+        {...props}
+        buttons={props.buttons.filter((button) => button.icon?.iconName !== "desktop")}
+      />
+    ),
+  },
+};
+
+<ModernMediasfuGeneric uiOverrides={overrides} />;
+```
+
+The icons are `microphone-slash`, `video-slash`, `desktop`, `phone` (leave) and `users`. The menu and chat buttons
+have no `icon`: match `button.tooltip` there. Hiding a button does not take the right away: set that when you create the room, or as the host.
+
+### Know when the room ended
+
+```tsx
+<ModernMediasfuGeneric
+  reloadOnExit={false}
+  onRoomEnded={() => navigate("/thank-you")}
+/>
+```
+
+`onRoomEnded` runs once when this person is out of the room: they left, were removed, or the room ended. By default the
+page reloads after a call. `reloadOnExit={false}` keeps your app where it is. `navigate` stands for your router.
 
 ### Render the standard UI from the same headless room
 
@@ -244,6 +396,8 @@ Yes. The room runtime includes meeting, webinar, broadcast, and chat experiences
 | What you see | Likely cause | What to do |
 |---|---|---|
 | "Unable to connect. Check your credentials and try again." | The room service rejected the credentials, or your create/join backend returned an error. | Check the API username and key on your server, and make sure your create/join adapters pass the room service's response through. For MediaSFU Open, confirm that `localLink` points to a server the browser can reach. |
+| My own screen stays empty and nothing happens | The room could not start, and without our form nobody is told. | Pass `onPreJoinError`, or read the browser console. `returnUI={false}` also needs `noUIPreJoinOptions`. |
+| A form asks for an event token | A classic room (`MediasfuGeneric`, `MediasfuConference` and so on) without `PrejoinPage`. | Pass `PrejoinPage={PreJoinPage}`, or use `ModernMediasfuGeneric`. |
 | The camera or microphone never starts | The page is not a secure context, or the browser permission was denied. | Serve the app over HTTPS (or `localhost` during development) and allow camera and microphone access for the site. |
 | "You must turn on your video before you can start recording" | The recording is set to capture video while your camera is off. | Turn the camera on first, or switch the recording to audio only. The same applies to audio recordings and the microphone. |
 | "You can only re-configure recording after pausing it" | Recording settings are locked while a recording is running. | Pause the recording, change the settings, then resume. |
@@ -321,7 +475,7 @@ function App() {
 **3. Run**
 
 ```bash
-npm start
+npm run dev
 ```
 
 That's it. You have a fully-featured video conferencing room with screen sharing, chat, recording, and more.
@@ -354,17 +508,18 @@ pnpm add mediasfu-reactjs
 
 ### Peer Dependencies
 
-The following are required peer dependencies:
+npm 7 and newer installs these by itself:
 
 ```json
 {
   "react": "^18.2.0 || ^19.0.0",
   "react-dom": "^18.2.0 || ^19.0.0",
-  "@fortawesome/fontawesome-svg-core": "^6.0.0",
-  "@fortawesome/free-solid-svg-icons": "^6.0.0",
+  "@fortawesome/fontawesome-svg-core": "^6.0.0 || ^7.0.0",
+  "@fortawesome/free-brands-svg-icons": "^6.0.0 || ^7.0.0",
+  "@fortawesome/free-solid-svg-icons": "^6.0.0 || ^7.0.0",
   "@fortawesome/react-fontawesome": "^0.2.0",
   "bootstrap": "^5.0.0",
-  "mediasoup-client": "^3.7.0",
+  "mediasoup-client": "^3.20.0",
   "socket.io-client": "^4.0.0",
   "universal-cookie": "^7.0.0"
 }
@@ -575,7 +730,6 @@ function CustomApp() {
   return (
     <>
       <ModernMediasfuGeneric
-        credentials={{ apiUserName: 'client00', apiKey: '0'.repeat(64) }}
         createMediaSFURoom={createRoomViaBackend}
         joinMediaSFURoom={joinRoomViaBackend}
         returnUI={false}
@@ -597,9 +751,9 @@ function CustomApp() {
 }
 ```
 
-`createRoomViaBackend` and `joinRoomViaBackend` are your server-proxy adapters;
-the placeholder object is inert and must never be replaced with a real key in
-public source.
+`createRoomViaBackend` and `joinRoomViaBackend` ask your server, which holds the key. With both, no `credentials` are
+needed here. There is no form that could show a problem, so pass `onPreJoinError={(error) => ...}` and show
+`error.message` in your own screen. Without it, the reason is in the browser console.
 
 ### UI Overrides
 
@@ -702,18 +856,11 @@ import {
 
 ## 🎨 Customization
 
-### CSS Variables
+### Colors and logo
 
-The package uses CSS variables for theming:
-
-```css
-:root {
-  --mediasfu-primary: #4c1d95;
-  --mediasfu-background: #1a1a2e;
-  --mediasfu-surface: #16213e;
-  --mediasfu-text: #ffffff;
-}
-```
+The room has a dark and a light look, chosen by the person in the room's settings. There are no CSS variables for its
+colors. To change how a part looks, replace that part with `uiOverrides`, or draw people with `customVideoCard`,
+`customAudioCard` and `customMiniCard`. `imgSrc` sets the logo of the join form.
 
 ### Custom Cards
 
@@ -914,10 +1061,9 @@ const { panelists, updatePanelists } = sourceParameters;
 
 Control each participant's capabilities individually:
 
-```tsx
-import { ModernPermissionsModal } from 'mediasfu-reactjs';
+The room's own permissions window opens from the menu. The levels are:
 
-// Permission levels:
+```tsx
 // "0" - Standard participant
 // "1" - Elevated (co-host level)
 // "2" - Host (full control)
@@ -971,26 +1117,14 @@ each room and user, and send it back as `rejoinSecret` when that user joins agai
 
 Enable participants to **speak in their native language** and **listen in any language** with live AI translation.
 
-```tsx
-import { TranslationSettingsModal } from 'mediasfu-reactjs';
+`ModernMediasfuGeneric` has the translation screen and the subtitles built in. The menu shows **Translation** when the
+room was created with `supportTranslation: true`:
 
-function TranslationExample({ sourceParameters }) {
-  const [showTranslation, setShowTranslation] = useState(false);
-  
-  return (
-    <>
-      <button onClick={() => setShowTranslation(true)}>
-        🌐 Translation Settings
-      </button>
-      
-      <TranslationSettingsModal
-        isVisible={showTranslation}
-        onClose={() => setShowTranslation(false)}
-        parameters={sourceParameters}
-      />
-    </>
-  );
-}
+```tsx
+noUIPreJoinOptions={{
+  action: 'create', userName: 'Host', duration: 60, capacity: 10, eventType: 'conference',
+  supportTranslation: true,
+}}
 
 // Translation events available:
 // - translation:roomConfig
@@ -1040,7 +1174,6 @@ function CustomUI() {
   return (
     <>
       <ModernMediasfuGeneric
-        credentials={{ apiUserName: 'client00', apiKey: '0'.repeat(64) }}
         createMediaSFURoom={createRoom}
         joinMediaSFURoom={joinRoom}
         returnUI={false}
@@ -1351,7 +1484,7 @@ playback path, and a background modal controlled by the room.
 Pass stable `noUIPreJoinOptions` and authenticated backend adapters as props.
 The adapter types are the SDK's own contracts; see the
 [backend proxy guide](https://mediasfu.com/docs/usage/secure-backend-proxy/).
-Do not replace the inert credential placeholders with reusable secrets.
+Your key stays on your server: the example passes no `credentials`.
 
 <!-- checked-example: custom-meeting -->
 
@@ -1415,7 +1548,6 @@ export function CustomMeetingApp({ onLeft, ...connection }: CallProps) {
       {/* Never replace or unmount this engine when the room becomes ready. */}
       <ModernMediasfuGeneric
         {...connection}
-        credentials={{ apiUserName: 'client00', apiKey: '0'.repeat(64) }}
         returnUI={false}
         sourceParameters={room.sourceParameters}
         updateSourceParameters={room.updateSourceParameters}
@@ -1681,12 +1813,12 @@ signAssistOptions={{
 ```tsx
 signAssistOptions={{
   labels: {
-    panelTitle: 'Interpreter',
+    panelTitle: 'Signing assistant',
     charged: 'Billed to client',
-    stop: 'End interpreter',
-    refusals: { SIGN_CREDITS_REQUIRED: { title: 'Interpreter minutes used up' } },
+    stop: 'Stop signing',
+    refusals: { SIGN_CREDITS_REQUIRED: { title: 'Signing minutes used up' } },
   },
-  extraRows: (assist) => [{ key: 'plan', label: 'Plan', value: 'Interpreter Pro' }],
+  extraRows: (assist) => [{ key: 'plan', label: 'Plan', value: 'Signing Pro' }],
 }}
 ```
 
@@ -1707,9 +1839,9 @@ import type { SignAssistPanelViewProps } from 'mediasfu-reactjs';
 
 const MyPanel = ({ assist }: SignAssistPanelViewProps) => (
   <div>
-    <p>{assist.state === 'joined' ? 'Interpreter is with you' : 'Interpreter is on the way'}</p>
+    <p>{assist.state === 'joined' ? 'The signing assistant is with you' : 'The signing assistant is on the way'}</p>
     <p>Included in your plan.</p>
-    {assist.state === 'joined' && <button onClick={() => assist.stop()}>End interpreter</button>}
+    {assist.state === 'joined' && <button onClick={() => assist.stop()}>Stop signing</button>}
   </div>
 );
 
@@ -1728,7 +1860,7 @@ const MyPanel = ({ assist }: SignAssistPanelViewProps) => (
 ```tsx
 import { useSignAssist, useSignAssistCaptions } from 'mediasfu-reactjs';
 
-function MyInterpreterBar({ roomName, apiUserName, apiKey, socket }) {
+function MySigningBar({ roomName, apiUserName, apiKey, socket }) {
   const assist = useSignAssist({ roomName, apiUserName, apiKey, refreshSeconds: 10 });
   const captions = useSignAssistCaptions(socket);
   if (assist.state === 'refused' || !assist.status) return null;
@@ -1789,27 +1921,6 @@ uiOverrides={{ signAssistAvatarFrame: { component: MyAvatarBox } }} // gets stre
 ```
 
 Browsers open a picture-in-picture window only after a click, so `avatarDock: 'pip'` starts the avatar floating, with the pop-out button ready. `useSignAvatarDock()` gives your own UI the same state and actions: `undock`, `dock`, `dismiss`, `restore`, `popOut`, `moveTo`, `resizeBy` and `toggleCaptions`. `placeSignAvatar(...)` is the placement rule on its own.
-
-**Let a participant turn it on for themself.** With `signAssistOptions={{ personalSignAssist: true }}`, every participant's menu has "Sign assist for me", with two toggles:
-- **Sign for me**: an avatar signs what is spoken, in a small tile labelled "Sign for me (only you see this)". It is never added to the room's grid or streams, so nobody else sees it. If the room already shows a signing avatar, the toggle says so and there is nothing extra to watch.
-- **Caption my signing**: the participant's signing becomes captions for the room. If the host already reads their signing, the toggle shows as on.
-
-The participant's own room credential is the auth (the `secret` the SDK holds after create or join), so no API key is needed. The room owner's sign credit pays, and the owner can refuse personal requests on the dashboard. Members never see prices. The toggles show the server's answer, not the click. Leaving the room turns both off, so billing stops at once.
-
-The same helpers work without the Modern screens:
-
-```tsx
-import { requestPersonalSignAssistOnMediaSFU, getPersonalSignAssistOnMediaSFU, readSignAvatarView } from 'mediasfu-reactjs';
-
-const result = await requestPersonalSignAssistOnMediaSFU({ roomName, secret, signForMe: true });
-if (!result.ok) console.log(result.code, result.message); // never throws on a refusal
-else if (result.personal.avatarView) {
-  const stop = new AbortController();
-  await readSignAvatarView({ ...result.personal.avatarView, signal: stop.signal, onFrame: (jpeg) => showFrame(jpeg) });
-}
-```
-
-`usePersonalSignAssist` gives your own UI the same state and actions (`setSignForMe`, `setCaptionMySigning`, `refresh`, `turnOff`). Replace the parts with `uiOverrides.personalSignAssistPanel` and `uiOverrides.personalSignAvatarTile`, hide one toggle with `hiddenFields: ['signForMe']` or `['captionMySigning']`, and change the wording with `labels` (refusals by code in `labels.refusals`). **This needs the MediaSFU server release that adds personal sign assist.** Until then the toggles are refused and stay off.
 
 ## Host leave and rejoin
 

@@ -1,4 +1,5 @@
 
+import { hintCredentials } from "./developerHints";
 import {
   CreateMediaSFURoomOptions,
   JoinMediaSFURoomOptions,
@@ -16,6 +17,11 @@ export type CreateJoinRoomType = (options: {
   localLink?: string;
   /** Full Cloud rooms endpoint or compatible backend proxy URL. */
   roomsEndpoint?: string;
+  /**
+   * Makes a retry safe: the same key returns the same room for 24 hours. 8 to 128 characters, no spaces. Use a new one
+   * for every new room, for example `crypto.randomUUID()`.
+   */
+  idempotencyKey?: string;
 }) => Promise<{
   data: CreateJoinRoomResponse | CreateJoinRoomError | null;
   success: boolean;
@@ -30,6 +36,11 @@ export type CreateRoomOnMediaSFUType = (options: {
   localLink?: string;
   /** Full Cloud rooms endpoint or compatible backend proxy URL. */
   roomsEndpoint?: string;
+  /**
+   * Makes a retry safe: the same key returns the same room for 24 hours. 8 to 128 characters, no spaces. Use a new one
+   * for every new room, for example `crypto.randomUUID()`.
+   */
+  idempotencyKey?: string;
 }) => Promise<{
   data: CreateJoinRoomResponse | CreateJoinRoomError | null;
   success: boolean;
@@ -158,6 +169,7 @@ export const joinRoomOnMediaSFU: CreateJoinRoomType = async ({
       apiKey.length !== 64 ||
       apiUserName.length < 6
     ) {
+      hintCredentials();
       return { data: { error: "Invalid credentials" }, success: false };
     }
 

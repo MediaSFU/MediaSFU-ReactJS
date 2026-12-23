@@ -1,3 +1,5 @@
+import { hintMisspeltOptions, ROOM_OPTION_NAMES } from "../../methods/utils/developerHints";
+import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -386,6 +388,7 @@ import {
 } from "../../@types/types";
 
 export type ModernMediasfuGenericOptions = {
+  /** Translation settings the room starts with, for an app that has its own language screen. */
   initialTranslationState?: {
     config?: TranslationRoomConfig | null;
     spokenLanguage?: string;
@@ -398,20 +401,48 @@ export type ModernMediasfuGenericOptions = {
       | Record<string, string>;
     isPersonalTranslation?: boolean;
   };
+  /** Your own first page in place of the Create / Join form. Ignored when `customPreJoinPage` is given. */
   PrejoinPage?: (
     options: PreJoinPageOptions | WelcomePageOptions
   ) => React.ReactNode;
+  /**
+   * Address of your own MediaSFU Open server, for example `https://media.example.com`. Leave it out for MediaSFU Cloud.
+   */
   localLink?: string;
+  /**
+   * Matters only with `localLink`: also connect the room to MediaSFU Cloud, with the credentials your server holds.
+   * Default true. Without `localLink` it changes nothing.
+   */
   connectMediaSFU?: boolean;
+  /**
+   * Your MediaSFU API user name and 64-character key. For your own computer only: anyone who opens the page can read them.
+   * In an app for other people, leave this out and pass `createMediaSFURoom` and `joinMediaSFURoom`.
+   */
   credentials?: { apiUserName: string; apiKey: string };
+  /**
+   * Show the room without connecting to anything: for design work, tests and demos. Use it with `useSeed` and `seedData`.
+   */
   useLocalUIMode?: boolean;
+  /**
+   * People, messages, polls and so on to show with `useSeed`. `member` is the name of the person looking at the screen.
+   */
   seedData?: SeedData;
+  /** Fill the room with `seedData`. Default false. */
   useSeed?: boolean;
+  /** Address of your logo, shown on the join form. Default: the MediaSFU logo. */
   imgSrc?: string;
+  /** The room state you keep for your own screens. With `useMediasfuHeadless()`, pass `room.sourceParameters`. */
   sourceParameters?: { [key: string]: any };
+  /**
+   * Receives the newest room state, methods included, after every change. With `useMediasfuHeadless()`, pass
+   * `room.updateSourceParameters`.
+   */
   updateSourceParameters?: (data: { [key: string]: any }) => void;
   /** Fired after an actual media transition, coalesced outside render. */
   onMediaChanged?: (data: { reasons: string[]; parameters: { [key: string]: any } }) => void;
+  /**
+   * `false` runs the room without any screen of ours, for your own screens. It then needs `noUIPreJoinOptions`. Default true.
+   */
   returnUI?: boolean;
   /** Reload the browser after leaving when the SDK owns a visible UI. Defaults to true. */
   reloadOnExit?: boolean;
@@ -424,31 +455,69 @@ export type ModernMediasfuGenericOptions = {
   simulcastOff?: boolean;
   /** Capacity hint for servers that omit capacity in their join response. */
   roomCapacity?: number;
+  /**
+   * Which room to create or join when `returnUI` is false:
+   * `{ action: "create", userName, duration, capacity, eventType }` or `{ action: "join", meetingID, userName }`.
+   * `userName` is 2 to 10 letters or digits.
+   */
   noUIPreJoinOptions?: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions;
+  /**
+   * Your own join function. It receives `{ payload }`, asks your server, and returns `{ success, data }` as the server got it.
+   * Give both this and `createMediaSFURoom`, and your key never reaches the browser.
+   */
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
+  /**
+   * Your own create function. It receives `{ payload }`, asks your server, and returns `{ success, data }` as the server got it.
+   * See https://mediasfu.com/docs/usage/secure-backend-proxy/
+   */
   createMediaSFURoom?: CreateRoomOnMediaSFUType;
+  /**
+   * Called when a room could not be created or joined. Needed most with `returnUI={false}`, where no form shows the
+   * reason. Without it, the reason goes to the browser console.
+   */
+  onPreJoinError?: OnPreJoinErrorType;
+  /**
+   * Called once when this person is out of the room: they left, were removed, or the room ended.
+   * With our own screens showing, the page then reloads unless `reloadOnExit` is false.
+   */
+  onRoomEnded?: () => void;
   
   // Custom Component Builders
+  /** Draws each person who has video, in place of our card. */
   customVideoCard?: CustomVideoCardType;
+  /** Draws each person who has no video, in place of our card. */
   customAudioCard?: CustomAudioCardType;
+  /** Draws the small card of a person, in place of ours. */
   customMiniCard?: CustomMiniCardType;
+  /** Your own first page. It receives the same options as `PreJoinPage` and starts the room itself. */
   customPreJoinPage?: CustomPreJoinPageType;
   
   // Custom Full UI Component
+  /**
+   * Your own room screen, shown once the room is joined. It receives `{ parameters }`: the room state and its methods.
+   */
   customComponent?: CustomComponentType;
   
   // Container styling override
+  /** Styles for the outermost element of the room. */
   containerStyle?: React.CSSProperties;
   // UI override entry points
+  /**
+   * Replace single parts and keep the rest: `{ menuModal: { component: MyMenu } }`, or `{ render: (props) => ... }`.
+   * Functions can be wrapped: `{ consumerResume: { wrap: (original) => ... } }`. Keep the object the same between renders (`useMemo`).
+   */
   uiOverrides?: MediasfuUICustomOverrides;
   /** Fraction of the viewport occupied by an embedded room container. */
   containerWidthFraction?: number;
+  /** The share of the window height the room fills, 0 to 1. Default 1. */
   containerHeightFraction?: number;
   
   // Personal translation (per-joiner)
   // When true, the joiner can request personal translation even if the room host didn't enable it
+  /** Show the translation screen to this person even when the room itself has no translation. Default false. */
   canUsePersonalTranslation?: boolean;
   // The MediaSFU username that has translation credits
+  /** The name personal translation is asked for. Needed with `canUsePersonalTranslation`. */
   personalTranslationUsername?: string;
   /**
    * Sign language assistant (MediaSFU Cloud). Shows the assistant switch when creating a room, and a host menu entry
@@ -478,9 +547,11 @@ export type ModernMediasfuGenericOptions = {
   /** Where MediaSFU's API is, for personal sign assist (`signAssistOptions.personalSignAssist`). Default `https://mediasfu.com`. */
   personalSignAssistApiBase?: string;
   // App-level cloned voices available to translation clone mode
+  /** Voices of this person that the translation screen offers beside the standard ones. */
   userVoiceClones?: Array<{ id?: string; providerVoiceId?: string; voiceId?: string; name?: string; provider?: string; isDefault?: boolean }>;
   // When true, keeps the urn:3gpp:video-orientation RTP header extension
   // so recorded video has correct orientation metadata
+  /** Passed to the media server when the room is joined. Leave it out unless MediaSFU support asks for it. */
   optimizeVideoRecord?: boolean;
 };
 
@@ -492,7 +563,7 @@ export type ModernMediasfuGenericOptions = {
  * through component overrides, function wrapping, and custom participant cards.
  *
  * @typedef {Object} ModernMediasfuGenericOptions
- * @property {function} [PrejoinPage=WelcomePage] - Custom pre-join page renderer. Receives unified pre-join options for adding branding or extra forms.
+ * @property {function} [PrejoinPage=ModernPreJoinPage] - Custom pre-join page renderer. Receives unified pre-join options for adding branding or extra forms.
  * @property {string} [localLink=""] - Local MediaSFU server URL (Community Edition). Leave empty for MediaSFU Cloud.
  * @property {boolean} [connectMediaSFU=true] - Toggle automatic socket/WebRTC connections. Set false for UI-only mode.
  * @property {Object} [credentials={ apiUserName: "", apiKey: "" }] - MediaSFU Cloud API credentials. Not required for self-hosting.
@@ -617,6 +688,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
   joinMediaSFURoom,
   createMediaSFURoom,
+  onPreJoinError,
+  onRoomEnded,
   customVideoCard,
   customAudioCard,
   customMiniCard,
@@ -640,7 +713,9 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   personalSignAssistApiBase,
   userVoiceClones,
   optimizeVideoRecord = false,
+  ...otherOptions
 }) => {
+  useEffect(() => hintMisspeltOptions("ModernMediasfuGeneric", otherOptions, ROOM_OPTION_NAMES), []);
   const hasStandardUI = returnUI || renderUIExternally;
   const normalizeListenPreferences = (
     value?: Map<string, string> | Array<[string, string]> | Record<string, string>
@@ -912,6 +987,17 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
   //validated is true if the user has entered the correct details and checked from the server
   const [validated, setValidated] = useState<boolean>(useLocalUIMode); // Validated state as boolean
+  const wasInRoom = useRef(false);
+  const onRoomEndedRef = useRef(onRoomEnded);
+  onRoomEndedRef.current = onRoomEnded;
+  useEffect(() => {
+    if (validated) {
+      wasInRoom.current = true;
+    } else if (wasInRoom.current) {
+      wasInRoom.current = false;
+      onRoomEndedRef.current?.();
+    }
+  }, [validated]);
 
   // Theme state - dark mode by default for modern UI
   const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
@@ -8697,6 +8783,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             noUIPreJoinOptions={noUIPreJoinOptions}
             joinMediaSFURoom={joinMediaSFURoom}
             createMediaSFURoom={createMediaSFURoom}
+            onPreJoinError={onPreJoinError}
             {...(enableSignAssist ? { enableSignAssist, signCreditPurchaseUrl, signAssistOptions, signAssistOverrides: uiOverrides } : {})}
           />
         )

@@ -779,10 +779,12 @@ export interface CreateMediaSFURoomOptions {
   action: 'create'; // 'create' action
   duration: number; // Duration of the meeting in minutes
   capacity: number; // Max number of participants allowed
-  userName: string; // Username of the room host
+  /** The host's short name: 2 to 10 letters or digits, starting with a letter. A longer or full name is refused. */
+  userName: string;
   scheduledDate?: number; // Unix timestamp (in milliseconds) for the scheduled date
   secureCode?: string; // Secure code for the room host
-  eventType?: 'conference' | 'webinar' | 'chat' | 'broadcast'; // Type of event
+  /** `conference`: everyone can speak. `webinar`: host and panel speak. `broadcast`: one to many. `chat`: two people. */
+  eventType?: 'conference' | 'webinar' | 'chat' | 'broadcast';
   meetingRoomParams?: MeetingRoomParams; // Object containing parameters related to the meeting room
   recordingParams?: RecordingParams; // Object containing parameters related to recording
   recordOnly?: boolean; // Whether the room is for media production only (egress)
@@ -945,8 +947,10 @@ export interface SignAssistStatus extends SignAssistLanguageFields {
 
 export interface JoinMediaSFURoomOptions {
   action: 'join'; // 'join' action
-  meetingID: string; // The meeting ID
-  userName: string; // Username of the room host
+  /** The room's ID, `roomName` in the answer to a create. */
+  meetingID: string;
+  /** This person's short name: 2 to 10 letters or digits, starting with a letter, and not in use in the room. */
+  userName: string;
   secureCode?: string; // Secure code for the room host; optional and needed for sipOnly rooms
   /** Fields to send beside the typed ones (see `CreateMediaSFURoomOptions.extra`). */
   extra?: Record<string, unknown>;

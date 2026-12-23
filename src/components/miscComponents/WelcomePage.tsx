@@ -38,6 +38,8 @@ export interface WelcomePageOptions {
   credentials?: { apiUserName: string; apiKey: string };
   returnUI?: boolean;
   noUIPreJoinOptions?: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions;
+  /** Not used by this page. Here so that one set of options fits every first page. */
+  onPreJoinError?: import('../../methods/utils/developerHints').OnPreJoinErrorType;
   createMediaSFURoom?: CreateRoomOnMediaSFUType;
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
 }

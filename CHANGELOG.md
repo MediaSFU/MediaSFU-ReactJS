@@ -1,3 +1,14 @@
+## 4.9.0 — 2026-12-23
+
+- **The Create / Join form stays usable after a refused key.** With a missing or placeholder key the whole form stayed locked until the page was reloaded.
+- **You are told why a room did not start.** The new option `onPreJoinError` says what went wrong when a room could not be created or joined. Before, an app without our form got no message at all. Without a listener, the reason goes to the console.
+- **You are told when the call is over.** The new option `onRoomEnded` runs once when this person is out of the room: they left, were removed, or the room ended.
+- **No placeholder key needed.** `PreJoinPage` no longer asks for credentials when you pass your own create or join function.
+- **Clear hints while you build.** The console now says when the API key is missing or still a placeholder, when a room without our form was given nothing to start, and when the first page does not match the options.
+- **A misspelt option is named.** In plain JavaScript, `credentails` now gets "Did you mean `credentials`?" in the console.
+- **Explanations in your editor.** Every option of the rooms now has one.
+- **Safe retries.** `createRoomOnMediaSFU` takes an optional `idempotencyKey`: the same key returns the same room for 24 hours.
+
 ## 4.8.0 — 2026-12-11
 
 - **Clearer video from Android phones.** Chrome on Android now sends the camera as VP8 instead of H264. Some phones' H264 hardware encoders sent video that other browsers showed blocky or frozen. Other browsers keep H264, and a `codec` you set in the video parameters still wins.

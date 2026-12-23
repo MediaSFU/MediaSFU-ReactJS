@@ -105,7 +105,7 @@ export const ModernDisplaySettingsModal: React.FC<ModernDisplaySettingsModalProp
   const getSelectedDisplayOptionShadow = () =>
     isDarkMode
       ? '0 0 0 1px rgba(125, 211, 252, 0.16) inset, 0 14px 24px rgba(2, 132, 199, 0.18)'
-      : '0 0 0 1px rgba(96, 165, 250, 0.24) inset, 0 12px 22px rgba(59, 130, 246, 0.14)';
+      : `0 0 0 1px rgba(96, 165, 250, 0.24) inset, 0 12px 22px ${MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.14)}`;
 
   // Only re-initialize settings when modal opens (not on every parameter change)
   useEffect(() => {
@@ -589,7 +589,7 @@ export const ModernDisplaySettingsModal: React.FC<ModernDisplaySettingsModalProp
         elevation={4}
         style={{
           ...modalStyle,
-          backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+          backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
           boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',
         }}
       >

@@ -128,7 +128,7 @@ export const ModernConfigureWhiteboardModal: React.FC<ModernConfigureWhiteboardM
     gap: 6,
     padding: '6px 10px',
     borderRadius: 999,
-    background: isDarkMode ? 'rgba(59,130,246,0.12)' : 'rgba(59,130,246,0.12)',
+    background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.12) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.12),
     color: isDarkMode ? '#cbd5f5' : '#1e3a8a',
     border: `1px solid ${MediasfuColors.glassBorder(isDarkMode)}`,
   }), [isDarkMode]);
@@ -433,8 +433,8 @@ export const ModernConfigureWhiteboardModal: React.FC<ModernConfigureWhiteboardM
       padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
       background: isSelected
         ? isDarkMode
-          ? 'rgba(59, 130, 246, 0.2)'
-          : 'rgba(59, 130, 246, 0.1)'
+          ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+          : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
         : isDarkMode
           ? 'rgba(255,255,255,0.05)'
           : 'rgba(0,0,0,0.02)',
@@ -732,8 +732,8 @@ export const ModernConfigureWhiteboardModal: React.FC<ModernConfigureWhiteboardM
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
     background: isSelected
       ? isDarkMode
-        ? 'rgba(59, 130, 246, 0.2)'
-        : 'rgba(59, 130, 246, 0.1)'
+        ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+        : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
       : isDarkMode
         ? 'rgba(255,255,255,0.05)'
         : 'rgba(0,0,0,0.02)',

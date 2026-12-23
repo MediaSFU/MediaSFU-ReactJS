@@ -258,11 +258,11 @@ export const ModernEventSettingsModal: React.FC<ModernEventSettingsModalProps> =
       flex: 1,
       padding: `${MediasfuSpacing.sm}px`,
       background: isSelected
-        ? isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(99,102,241,0.12)'
+        ? isDarkMode ? 'rgba(255,255,255,0.12)' : MediasfuColors.hexToRgba(MediasfuColors.primary, 0.12)
         : 'transparent',
       border: `1px solid ${
         isSelected
-          ? isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(99,102,241,0.25)'
+          ? isDarkMode ? 'rgba(255,255,255,0.2)' : MediasfuColors.hexToRgba(MediasfuColors.primary, 0.25)
           : isDarkMode
             ? 'rgba(255,255,255,0.15)'
             : 'rgba(0,0,0,0.1)'
@@ -464,11 +464,11 @@ export const ModernEventSettingsModal: React.FC<ModernEventSettingsModalProps> =
     flex: 1,
     padding: `${MediasfuSpacing.sm}px`,
     background: isSelected
-      ? isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(99,102,241,0.12)'
+      ? isDarkMode ? 'rgba(255,255,255,0.12)' : MediasfuColors.hexToRgba(MediasfuColors.primary, 0.12)
       : 'transparent',
     border: `1px solid ${
       isSelected
-        ? isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(99,102,241,0.25)'
+        ? isDarkMode ? 'rgba(255,255,255,0.2)' : MediasfuColors.hexToRgba(MediasfuColors.primary, 0.25)
         : isDarkMode
           ? 'rgba(255,255,255,0.15)'
           : 'rgba(0,0,0,0.1)'
@@ -503,7 +503,7 @@ export const ModernEventSettingsModal: React.FC<ModernEventSettingsModalProps> =
         elevation={4}
         style={{
           ...modalStyle,
-          backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+          backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
           boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',
         }}
       >

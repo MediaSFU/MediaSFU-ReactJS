@@ -346,7 +346,7 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
     };
 
     const sidebarSelectStyle = (state: { isHovered: boolean; isFocused: boolean }): React.CSSProperties => {
-      const focusRing = isDarkMode ? 'rgba(59,130,246,0.35)' : 'rgba(59,130,246,0.45)';
+      const focusRing = isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.35) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.45);
       return {
         ...sidebarInputStyle,
         cursor: 'pointer',
@@ -386,8 +386,8 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
       padding: `${MediasfuSpacing.md}px`,
       background: isSelected
         ? isDarkMode
-          ? 'rgba(59, 130, 246, 0.2)'
-          : 'rgba(59, 130, 246, 0.1)'
+          ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+          : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
         : isDarkMode
           ? 'rgba(255,255,255,0.05)'
           : 'rgba(0,0,0,0.02)',
@@ -842,7 +842,7 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
   };
 
   const selectStyle = (state: { isHovered: boolean; isFocused: boolean }): React.CSSProperties => {
-    const focusRing = isDarkMode ? 'rgba(59,130,246,0.35)' : 'rgba(59,130,246,0.45)';
+    const focusRing = isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.35) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.45);
     return {
       ...inputStyle,
       cursor: 'pointer',
@@ -882,8 +882,8 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
     padding: `${MediasfuSpacing.md}px`,
     background: isSelected
       ? isDarkMode
-        ? 'rgba(59, 130, 246, 0.2)'
-        : 'rgba(59, 130, 246, 0.1)'
+        ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+        : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
       : isDarkMode
         ? 'rgba(255,255,255,0.05)'
         : 'rgba(0,0,0,0.02)',
@@ -926,7 +926,7 @@ export const ModernPollModal: React.FC<ModernPollModalProps> = ({
         elevation={4}
         style={{
           ...modalStyle,
-          backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+          backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
           boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',
         }}
       >

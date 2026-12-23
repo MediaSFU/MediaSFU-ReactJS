@@ -1,3 +1,9 @@
+import { checkRoomConfig, withoutHidden } from './roomConfig';
+import type { RoomConfig } from './roomConfig';
+import { getRoomReadiness } from '../../methods/utils/headless/getRoomReadiness';
+import type { HeadlessParameters } from '../../methods/utils/headless/headlessTypes';
+import { reportPreJoinError } from '../../methods/utils/developerHints';
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import { hintMisspeltOptions, ROOM_OPTION_NAMES } from "../../methods/utils/developerHints";
 import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
@@ -388,6 +394,8 @@ import {
 } from "../../@types/types";
 
 export type ModernMediasfuGenericOptions = {
+  /** Logo, colors, hidden buttons, theme, and what is on at the start: `{ hide: ['record'], colors: { accent: '#0f766e' } }`. */
+  config?: RoomConfig;
   /** Translation settings the room starts with, for an app that has its own language screen. */
   initialTranslationState?: {
     config?: TranslationRoomConfig | null;
@@ -667,6 +675,7 @@ export type ModernMediasfuGenericOptions = {
  */
 
 const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
+  config,
   initialTranslationState,
   PrejoinPage, // No default - uses ModernPreJoinPage via withOverride
   localLink = "",
@@ -675,7 +684,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   useLocalUIMode = false,
   seedData = {},
   useSeed = false,
-  imgSrc = "https://mediasfu.com/images/logo192.png",
+  imgSrc = config?.logo ?? "https://mediasfu.com/images/logo192.png",
   sourceParameters,
   updateSourceParameters,
   onMediaChanged,
@@ -717,6 +726,14 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 }) => {
   useEffect(() => hintMisspeltOptions("ModernMediasfuGeneric", otherOptions, ROOM_OPTION_NAMES), []);
   const hasStandardUI = returnUI || renderUIExternally;
+  const hidden = config?.hide;
+  const usesRoomColors = useRef(false);
+  if (config?.colors || usesRoomColors.current) {
+    // Before anything draws. A room without colors never touches the palette.
+    usesRoomColors.current = Boolean(config?.colors);
+    MediasfuColors.applyRoomColors(config?.colors);
+  }
+  useEffect(() => checkRoomConfig(config), [config]);
   const normalizeListenPreferences = (
     value?: Map<string, string> | Array<[string, string]> | Record<string, string>
   ): Map<string, string> => {
@@ -973,8 +990,14 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       console.log("error", error);
 
       setTimeout(() => {
+        // This person never was in the room: that is a failed join, not the end of a call.
+        wasInRoom.current = false;
         setValidated(false);
         updateIsLoadingModalVisible(false);
+        reportPreJoinError(
+          { action: 'join', message: 'Failed to join the room. Please check your connection and try again.' },
+          { returnUI, onPreJoinError },
+        );
         showAlert?.({
           message: "Failed to join the room. Please check your connection and try again.",
           type: "danger",
@@ -1000,7 +1023,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   }, [validated]);
 
   // Theme state - dark mode by default for modern UI
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(true);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(config?.theme !== 'light');
   const updateIsDarkMode = (value: boolean) => setIsDarkMode(value);
 
   // Wrap timer component to pass isDarkMode
@@ -1104,9 +1127,9 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   // Theme-aware colors helper
   const themedSurfaceColor = useMemo(() => {
     return isDarkMode 
-      ? 'rgba(15, 23, 42, 0.98)' // Dark slate 
-      : 'rgba(248, 250, 252, 0.98)'; // Light
-  }, [isDarkMode]);
+      ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.98) // Dark slate 
+      : MediasfuColors.hexToRgba(MediasfuColors.background, 0.98); // Light
+  }, [isDarkMode, config?.colors?.background]);
 
   // UseRef hooks with type annotations
   const localUIMode = useRef<boolean>(useLocalUIMode); // Local UI mode (desktop or touch) as boolean
@@ -5084,8 +5107,51 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   const [endCallActive] = useState(false); // True if the end call button is active
   const [participantsActive] = useState(false); // True if the participants button is active
 
+  // config.start: once, when the room can carry media, and only what this person may turn on without asking.
+  const startsWith = useRef(config?.start);
+  startsWith.current = config?.start;
+  useEffect(() => {
+    if (!validated || useLocalUIMode || !(startsWith.current?.microphone || startsWith.current?.camera)) return;
+    let stopped = false;
+    let tries = 0;
+    const allowed = async (kind: 'audioSetting' | 'videoSetting') =>
+      islevel.current === '2' ||
+      (await checkPermission({
+        permissionType: kind,
+        audioSetting: audioSetting.current,
+        videoSetting: videoSetting.current,
+        screenshareSetting: screenshareSetting.current,
+        chatSetting: chatSetting.current,
+        permissionConfig: getAllParams().permissionConfig,
+        participantLevel: islevel.current,
+      })) === 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      const parameters = () => ({ ...getAllParams(), ...mediaSFUFunctions() });
+      if (tries > 150) clearInterval(timer);
+      if (!getRoomReadiness({ parameters: parameters() as HeadlessParameters }).ready) return;
+      clearInterval(timer);
+      const start = startsWith.current;
+      try {
+        if (!stopped && start?.microphone && !audioAlreadyOn.current && (await allowed('audioSetting'))) {
+          await clickAudio({ parameters: parameters() });
+        }
+        if (!stopped && start?.camera && !videoAlreadyOn.current && (await allowed('videoSetting'))) {
+          await clickVideo({ parameters: parameters() });
+        }
+      } catch (error) {
+        console.warn('[MediaSFU] config.start could not turn on the microphone or camera.', error);
+      }
+    }, 400);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [validated]);
+
   const recordButton = [
     {
+      part: 'record',
       icon: faRecordVinyl,
       text: "Record",
       name: "Record",
@@ -5214,6 +5280,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     //Refer to customButtons for more details on how to add custom buttons
 
     {
+      part: 'record',
       icon: faRecordVinyl,
       text: "Record",
       tooltip: "Start or manage session recording to save video and audio",
@@ -5225,6 +5292,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     },
     // When recording is active, show the record control buttons inline (no wrapper)
     ...(showRecordButtons && islevel.current === "2" ? [{
+      part: 'record' as const,
       customComponent: (
         <div style={{
           position: 'relative',
@@ -5268,6 +5336,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       renderAsButton: false,
     }] : []),
     {
+      part: 'eventSettings',
       icon: faCog,
       text: "Event Settings",
       tooltip: "Configure event permissions, audio/video controls, and moderation options",
@@ -5278,6 +5347,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'requests',
       icon: faUsers,
       text: "Requests",
       tooltip: "Review and manage participant requests to speak or share their screen",
@@ -5296,6 +5366,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
         false,
     },
     {
+      part: 'waiting',
       icon: faClock,
       text: "Waiting",
       tooltip: "View and admit participants waiting to join the session",
@@ -5314,6 +5385,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
         false,
     },
     {
+      part: 'coHost',
       icon: faUserPlus,
       text: "Co-host",
       tooltip: "Assign or manage co-hosts who can help moderate the session",
@@ -5324,6 +5396,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'devices',
       icon: faTools,
       text: "Set Media",
       tooltip: "Configure your microphone, camera, and audio output settings",
@@ -5334,6 +5407,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'display',
       icon: faDesktop,
       text: "Display",
       tooltip: "Customize layout, grid view, and screen display preferences",
@@ -5344,6 +5418,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'polls',
       icon: faPoll,
       text: "Poll",
       tooltip: "Create polls to gather participant feedback or vote on topics",
@@ -5355,6 +5430,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     },
 
     {
+      part: 'breakoutRooms',
       icon: faUserFriends,
       text: "Breakout Rooms",
       tooltip: "Create smaller group rooms for focused discussions or activities",
@@ -5366,6 +5442,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     },
 
     {
+      part: 'whiteboard',
       icon: faChalkboardTeacher,
       text: "Whiteboard",
       tooltip: "Configure and launch the collaborative whiteboard for drawing and annotations",
@@ -5376,6 +5453,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current == "2",
     },
     {
+      part: 'permissions',
       icon: faShieldAlt,
       text: "Permissions",
       tooltip: "Manage participant permission levels and configure capability settings",
@@ -5386,6 +5464,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'panelists',
       icon: faStar,
       text: "Panelists",
       tooltip: "Select and manage featured panelists to focus in the main display",
@@ -5396,6 +5475,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'translation',
       icon: faGlobe,
       text: "Translation",
       tooltip: "Configure real-time translation for your spoken language and listening preferences",
@@ -5406,6 +5486,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: translationSupported || canUsePersonalTranslation,
     },
     {
+      part: 'signAssist',
       icon: faHandsAslInterpreting,
       text: signAssistOptions?.labels?.panelTitle ?? "Sign assist",
       tooltip: "The sign language assistant: whether it has joined, minutes and charge so far, captions, and Stop",
@@ -5415,6 +5496,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: signAssistMenu && islevel.current === "2",
     },
     {
+      part: 'signAssist',
       icon: faHandsAslInterpreting,
       text: signAssistOptions?.labels?.personalTitle ?? "Sign assist for me",
       tooltip: "Sign for me (an avatar only you see) and Caption my signing (beta)",
@@ -5433,6 +5515,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
     // Theme toggle button
     {
+      part: 'theme',
       icon: isDarkMode ? faSun : faMoon,
       active: true,
       alternateIcon: isDarkMode ? faSun : faMoon,
@@ -5443,6 +5526,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'people',
       icon: faUsers,
       active: true,
       alternateIcon: faUsers,
@@ -5453,6 +5537,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'invite',
       icon: faShareAlt,
       active: true,
       alternateIcon: faShareAlt,
@@ -5463,6 +5548,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'display',
       icon: forceFullDisplay.current ? faCompress : faExpand,
       active: forceFullDisplay.current,
       alternateIcon: forceFullDisplay.current ? faCompress : faExpand,
@@ -5473,6 +5559,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2" && videoActive,
     },
     {
+      part: 'chat',
       customComponent: (
         <div style={{ position: "relative" }}>
           {/* Your icon */}
@@ -5512,6 +5599,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'camera',
       icon: faSync,
       active: true,
       alternateIcon: faSync,
@@ -5528,6 +5616,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'camera',
       icon: faVideoSlash,
       alternateIcon: faVideo,
       active: videoActive,
@@ -5544,6 +5633,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       inActiveColor: "#EF4444",
     },
     {
+      part: 'microphone',
       icon: faMicrophoneSlash,
       alternateIcon: faMicrophone,
       active: micActive,
@@ -5560,6 +5650,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: islevel.current === "2",
     },
     {
+      part: 'leave',
       icon: faPhone,
       active: endCallActive,
       name: 'End',
@@ -5585,6 +5676,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
   const controlChatButtons: ButtonTouch[] = [
     {
+      part: 'invite',
       icon: faShareAlt,
       active: true,
       alternateIcon: faShareAlt,
@@ -5594,6 +5686,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'chat',
       customComponent: (
         <div style={{ position: "relative" }}>
           {/* Your icon */}
@@ -5632,6 +5725,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'camera',
       icon: faSync,
       active: true,
       alternateIcon: faSync,
@@ -5647,6 +5741,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'camera',
       icon: faVideoSlash,
       alternateIcon: faVideo,
       active: videoActive,
@@ -5662,6 +5757,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'microphone',
       icon: faMicrophoneSlash,
       alternateIcon: faMicrophone,
       active: micActive,
@@ -5677,6 +5773,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'leave',
       icon: faPhone,
       active: endCallActive,
       onPress: () =>
@@ -5712,6 +5809,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     //Refer to ControlButtonsComponent for more details on how to add custom buttons
 
     {
+      part: 'microphone',
       icon: faMicrophoneSlash,
       alternateIcon: faMicrophone,
       active: micActive,
@@ -5732,6 +5830,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'camera',
       icon: faVideoSlash,
       alternateIcon: faVideo,
       active: videoActive,
@@ -5752,6 +5851,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'screenShare',
       icon: faDesktop,
       alternateIconComponent: (
         <div style={{ position: "relative", display: "inline-block" }}>
@@ -5796,6 +5896,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'leave',
       icon: faPhone,
       active: endCallActive,
       name: showButtonLabels ? 'End' : undefined,
@@ -5811,6 +5912,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'people',
       icon: faUsers,
       active: participantsActive,
       name: showButtonLabels ? 'People' : undefined,
@@ -5822,6 +5924,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'menu',
       customComponent: (
         <div style={{ position: "relative" }}>
           <FontAwesomeIcon icon={faBars} size={"lg"} color={isDarkMode ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.7)'} />
@@ -5862,6 +5965,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       show: true,
     },
     {
+      part: 'chat',
       customComponent: (
         <div style={{ position: "relative" }}>
           {/* Your icon */}
@@ -5920,6 +6024,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       // after pausing it".
       ...(islevel.current === '2' && recordStarted.current && !recordStopped.current ? [{
         passive: true,
+        part: 'record',
         customComponent: (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)', padding: '3px 6px', borderRadius: '5px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
@@ -5958,6 +6063,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
       // Record button - for hosts (when NOT recording)
       ...(islevel.current === '2' && !(recordStarted.current && !recordStopped.current) ? [{
+        part: 'record',
         icon: faRecordVinyl,
         name: showButtonLabels ? 'Record' : undefined,
         tooltip: 'Start recording this session',
@@ -5969,6 +6075,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       }] : []),
       // Media Settings button
       {
+        part: 'devices',
         icon: faCog,
         name: showButtonLabels ? 'Media' : undefined,
         tooltip: 'Configure your microphone, camera, and audio settings',
@@ -5979,6 +6086,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       },
       // Display Settings button
       {
+        part: 'display',
         icon: faTv,
         name: showButtonLabels ? 'Display' : undefined,
         tooltip: 'Adjust layout, grid view, and display preferences',
@@ -5989,6 +6097,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       },
       // Requests button - for hosts/co-hosts
       ...((islevel.current === '2' || youAreCoHost.current) ? [{
+        part: 'requests',
         customComponent: (
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <FontAwesomeIcon icon={faHandPaper} size="lg" color={isDarkMode ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.7)'} />
@@ -6022,6 +6131,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       }] : []),
       // Polls button - for hosts or when polls exist
       ...((islevel.current === '2' || polls.current.length > 0) ? [{
+        part: 'polls',
         icon: faPoll,
         name: showButtonLabels ? 'Polls' : undefined,
         tooltip: 'Create, view, or vote on polls',
@@ -6032,6 +6142,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       }] : []),
       // Breakout Rooms button - for hosts
       ...(islevel.current === '2' ? [{
+        part: 'breakoutRooms',
         icon: faObjectUngroup,
         name: showButtonLabels ? 'Rooms' : undefined,
         tooltip: 'Create and manage breakout rooms for group discussions',
@@ -8115,13 +8226,14 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             backgroundColor={themedSurfaceColor}
             isVisible={true}
             onClose={closeSidebar}
-            customButtons={customMenuButtons}
+            customButtons={withoutHidden(customMenuButtons, hidden)}
+            {...(hidden?.includes('invite') ? { shareButtons: false } : {})}
             roomName={roomName.current}
             adminPasscode={adminPasscode.current}
             islevel={islevel.current}
             eventType={eventType.current}
             localLink={localLink}
-            onToggleTheme={updateIsDarkMode}
+            onToggleTheme={hidden?.includes('theme') ? undefined : updateIsDarkMode}
             renderHeader={({ defaultHeader }) => (shouldShowMenuHeader ? defaultHeader : null)}
           />
         );
@@ -8590,7 +8702,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
           padding: '12px 16px',
           borderBottom: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
           backgroundColor: isDarkMode 
-            ? 'rgba(15, 23, 42, 0.5)' 
+            ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.5) 
             : 'rgba(248, 250, 252, 0.5)',
         }}
       >
@@ -8898,7 +9010,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                 />
 
                 <ControlButtonsTouch
-                  buttons={controlBroadcastButtons}
+                  buttons={withoutHidden(controlBroadcastButtons, hidden)}
                   position={"right"}
                   location={"bottom"}
                   direction={"vertical"}
@@ -8907,7 +9019,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
                 {/* Button to launch recording modal */}
                 <ControlButtonsTouch
-                  buttons={recordButton}
+                  buttons={withoutHidden(recordButton, hidden)}
                   direction={"horizontal"}
                   showAspect={
                     eventType.current == "broadcast" &&
@@ -8925,6 +9037,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                   showAspect={
                     eventType.current == "broadcast" &&
                     showRecordButtons &&
+                    !hidden?.includes('record') &&
                     islevel.current == "2"
                   }
                   location="bottom"
@@ -8996,7 +9109,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                 />
 
                 <ControlButtonsTouch
-                  buttons={controlChatButtons}
+                  buttons={withoutHidden(controlChatButtons, hidden)}
                   position={"right"}
                   location={"bottom"}
                   direction={"vertical"}
@@ -9042,7 +9155,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                   overflow: 'hidden',
                   transition: 'width 300ms ease-in-out',
                   backgroundColor: isSidebarVisible 
-                    ? (isDarkMode ? 'rgba(30, 41, 59, 0.98)' : 'rgba(241, 245, 249, 0.98)')
+                    ? (isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.98) : 'rgba(241, 245, 249, 0.98)')
                     : 'transparent',
                   borderLeft: isSidebarVisible 
                     ? `1px solid ${isDarkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}` 
@@ -9083,7 +9196,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             defaultFractionSub={embeddedControlFractions.subViewportFraction}
           >
             <ControlButtons
-              buttons={controlButtons}
+              buttons={withoutHidden(controlButtons, hidden)}
               buttonColor={isDarkMode ? "white" : "black"} // Theme-aware button color
               buttonBackgroundColor={{
                 default: "transparent",
@@ -9223,7 +9336,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
               minWidth: 280,
               height: '100%',
               backgroundColor: isDarkMode 
-                ? 'rgba(30, 41, 59, 0.98)' 
+                ? MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.98) 
                 : 'rgba(241, 245, 249, 0.98)',
               boxShadow: '-4px 0 20px rgba(0, 0, 0, 0.25)',
               borderLeft: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)'}`,
@@ -9245,7 +9358,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                   padding: '12px 16px',
                   borderBottom: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
                   backgroundColor: isDarkMode 
-                    ? 'rgba(15, 23, 42, 0.5)' 
+                    ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.5) 
                     : 'rgba(248, 250, 252, 0.5)',
                 }}
               >

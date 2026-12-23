@@ -1,3 +1,4 @@
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -343,7 +344,7 @@ export const ModernPersonalSignAvatarTile: React.FC<PersonalSignAvatarTileProps>
       className={ui.className('personalTile')}
       style={ui.style('personalTile', {
         position: 'fixed', left: 16, bottom: 88, width: 240, zIndex: 9998, borderRadius: t.radius, overflow: 'hidden',
-        background: '#0f172a', border: `1px solid ${t.border}`, boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+        background: MediasfuColors.backgroundDark, border: `1px solid ${t.border}`, boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
         fontFamily: t.fontFamily || 'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',
       })}
     >

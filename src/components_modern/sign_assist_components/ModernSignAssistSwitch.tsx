@@ -1,3 +1,4 @@
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useId } from 'react';
 import type { SignAssistLanguage } from '../../@types/types';
 import { resolveSignAssistUi, type SignAssistUiOptions } from './signAssistOptions';
@@ -153,7 +154,7 @@ export const ModernSignAssistSwitch: React.FC<ModernSignAssistSwitchOptions> = (
           <select aria-label={l.outputLanguage} data-testid="sign-assist-output-language-choice" disabled={disabled}
             value={findOutputLanguage(outputChoices, outputLanguage)?.code ?? outputLanguage}
             onChange={(e) => onOutputLanguageChange!(e.target.value)}
-            style={{ background: isDarkMode ? '#1e293b' : '#fff', color: t.text, border: `1px solid ${t.border}`, borderRadius: 8, padding: '6px 10px', fontSize: 13, maxWidth: 200 }}>
+            style={{ background: isDarkMode ? MediasfuColors.surfaceDark : '#fff', color: t.text, border: `1px solid ${t.border}`, borderRadius: 8, padding: '6px 10px', fontSize: 13, maxWidth: 200 }}>
             {!findOutputLanguage(outputChoices, outputLanguage) && <option value={outputLanguage}>{outputLanguage}</option>}
             {outputChoices.map((o) => <option key={o.code || 'en'} value={o.code}>{o.label}</option>)}
           </select>

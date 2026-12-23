@@ -13,6 +13,8 @@ const joinClassNames = (
 
 // Define the type for each button object in the array
 export interface CustomButton {
+  /** What the button is for. `config.hide` finds it by this. */
+  part?: string;
   action?: () => void | Promise<void>;
   show: boolean;
   backgroundColor?: string;

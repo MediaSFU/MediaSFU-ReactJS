@@ -260,7 +260,7 @@ export const ModernCoHostModal: React.FC<ModernCoHostModalProps> = ({
   };
 
   const selectStyle = (state: { isHovered: boolean; isFocused: boolean }): React.CSSProperties => {
-    const focusRing = isDarkMode ? 'rgba(59,130,246,0.35)' : 'rgba(59,130,246,0.45)';
+    const focusRing = isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.35) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.45);
     return {
       padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.lg}px ${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
       width: '100%',
@@ -285,7 +285,7 @@ export const ModernCoHostModal: React.FC<ModernCoHostModalProps> = ({
 
   const currentCoHostStyle: React.CSSProperties = {
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
-    background: isDarkMode ? 'rgba(59, 130, 246, 0.1)' : 'rgba(59, 130, 246, 0.05)',
+    background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.05),
     border: `1px solid ${isDarkMode ? MediasfuColors.primary : MediasfuColors.primaryDark}`,
     borderRadius: MediasfuBorders.md,
     color: isDarkMode ? '#FFFFFF' : '#1F2937',

@@ -1,3 +1,4 @@
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useEffect, useRef, FC } from "react";
 import { faTimes } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -258,7 +259,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
 
   const resolvedBackgroundColor =
     backgroundColor ?? (isDarkMode 
-      ? "rgba(30, 41, 59, 0.98)"  // Match sidebar dark background
+      ? MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.98)  // Match sidebar dark background
       : "rgba(241, 245, 249, 0.98)"); // Match sidebar light background
 
   const isSidebar = renderMode === "sidebar";
@@ -380,7 +381,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
       ? `1px solid ${isDarkMode ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`
       : undefined,
     backgroundColor: isModal || isSidebar || isInline
-      ? (isDarkMode ? "rgba(15, 23, 42, 0.5)" : "rgba(248, 250, 252, 0.5)")
+      ? (isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.5) : "rgba(248, 250, 252, 0.5)")
       : undefined,
     color: isDarkMode ? "#e5e7eb" : "#0f172a",
     ...headerStyleOverrides,
@@ -519,7 +520,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     borderRadius: 12,
     border: `1px solid ${isDarkMode ? "rgba(148,163,184,0.16)" : "rgba(148,163,184,0.22)"}`,
     background: isDarkMode
-      ? "rgba(15, 23, 42, 0.42)"
+      ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.42)
       : "rgba(255, 255, 255, 0.76)",
     ...imagesContainerStyleOverrides,
   };
@@ -616,8 +617,8 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     minHeight: 38,
     padding: "0 14px",
     borderRadius: 10,
-    background: isDarkMode ? "rgba(59, 130, 246, 0.18)" : "rgba(59, 130, 246, 0.12)",
-    border: `1px solid ${isDarkMode ? "rgba(96,165,250,0.35)" : "rgba(59,130,246,0.18)"}`,
+    background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.18) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.12),
+    border: `1px solid ${isDarkMode ? "rgba(96,165,250,0.35)" : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.18)}`,
     color: isDarkMode ? "#dbeafe" : "#1d4ed8",
     fontSize: MediasfuTypography.sizeBodyCompact,
     fontWeight: 700,
@@ -778,8 +779,8 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     flex: "1 1 130px",
     minWidth: 110,
     background: enableGlassmorphism
-      ? "linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)"
-      : "#2563eb",
+      ? `linear-gradient(135deg, ${MediasfuColors.secondary} 0%, ${MediasfuColors.secondaryDark} 100%)`
+      : MediasfuColors.secondaryDark,
     color: "white",
     border: "none",
     borderRadius: 999,
@@ -836,13 +837,13 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     padding: 0,
     borderRadius: 10,
     border: active
-      ? `2px solid ${isDarkMode ? "rgba(96, 165, 250, 0.95)" : "#2563eb"}`
+      ? `2px solid ${isDarkMode ? "rgba(96, 165, 250, 0.95)" : MediasfuColors.secondaryDark}`
       : `1px solid ${isDarkMode ? "rgba(148,163,184,0.18)" : "rgba(148,163,184,0.22)"}`,
     background: isNone
       ? (isDarkMode ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.92)")
-      : (isDarkMode ? "rgba(15, 23, 42, 0.6)" : "rgba(255, 255, 255, 0.92)"),
+      : (isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.6) : "rgba(255, 255, 255, 0.92)"),
     boxShadow: active
-      ? (isDarkMode ? "0 0 0 3px rgba(59,130,246,0.22)" : "0 0 0 3px rgba(37,99,235,0.16)")
+      ? (isDarkMode ? `0 0 0 3px ${MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.22)}` : "0 0 0 3px rgba(37,99,235,0.16)")
       : "none",
     boxSizing: "border-box",
     overflow: "hidden",
@@ -1299,7 +1300,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
       ctx.fillStyle = isDarkMode ? "#334155" : "#cbd5e1";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.font = "600 24px Arial";
-      ctx.fillStyle = isDarkMode ? "#f8fafc" : "#0f172a";
+      ctx.fillStyle = isDarkMode ? "#f8fafc" : MediasfuColors.backgroundDark;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("Background blur", canvas.width / 2, canvas.height / 2);
@@ -1323,7 +1324,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
         <span
           style={{
             ...thumbnailLabelStyle,
-            background: "linear-gradient(135deg, #64748b, #1e293b)",
+            background: `linear-gradient(135deg, #64748b, ${MediasfuColors.surfaceDark})`,
             color: "#f8fafc",
             filter: "blur(0.25px)",
           }}
@@ -2001,9 +2002,9 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
         marginBottom: 12,
         borderRadius: 12,
         backgroundColor: isDarkMode 
-          ? 'rgba(59, 130, 246, 0.15)' 
-          : 'rgba(59, 130, 246, 0.1)',
-        border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.3)' : 'rgba(59, 130, 246, 0.2)'}`,
+          ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15) 
+          : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1),
+        border: `1px solid ${isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)}`,
       }}
     >
       {/* Camera off notice */}
@@ -2019,7 +2020,7 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
           style={{
             fontSize: MediasfuTypography.sizeBodyCompact,
             fontWeight: 600,
-            color: isDarkMode ? '#93c5fd' : '#2563eb',
+            color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
           }}
         >
           Camera is currently off

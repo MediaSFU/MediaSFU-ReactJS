@@ -27,8 +27,63 @@ export interface GradientConfig {
   direction?: string; // CSS gradient direction
 }
 
+/** Your two colors for the room, as #rrggbb. Everything else (hover, borders, gradients, panels) is mixed from them. */
+export interface RoomColors {
+  /** Buttons, links, selected items and gradients. */
+  accent?: string;
+  /** The page behind the videos. A light color is meant for the light theme, a dark one for the dark theme. */
+  background?: string;
+}
+
+/** What `applyRoomColors` changed, to put it back. */
+let replaced: Record<string, string> | null = null;
+let appliedKey = '';
+
 export class MediasfuColors {
   private constructor() {}
+
+  /**
+   * Mixes the palette from your colors, for every room on the page. Call it before the room draws; without colors it puts
+   * the MediaSFU palette back. `MediasfuRoom` and the `config` option of the rooms do this for you.
+   */
+  static applyRoomColors({ accent, background }: RoomColors = {}): void {
+    const key = `${accent ?? ''}|${background ?? ''}`;
+    if (key === appliedKey) return;
+    const palette = this as unknown as Record<string, string>;
+    if (replaced) Object.assign(palette, replaced);
+    replaced = null;
+    appliedKey = key;
+
+    const next: Record<string, string> = {};
+    if (accent && this.hexToRgb(accent)) {
+      const darker = (amount: number) => this.mixColors(accent, '#000000', amount);
+      const lighter = (amount: number) => this.mixColors(accent, '#FFFFFF', amount);
+      Object.assign(next, {
+        primary: accent, primaryVariant: darker(0.15), primaryLight: lighter(0.2),
+        secondary: darker(0.08), secondaryLight: lighter(0.15), secondaryDark: darker(0.2),
+        accent: lighter(0.12), accentLight: lighter(0.3), accentDarkVariant: darker(0.12),
+        primaryDark: lighter(0.3), primaryDarkVariant: accent, primaryLightDark: lighter(0.5),
+        secondaryDarkMode: lighter(0.2), secondaryLightDark: lighter(0.45),
+        accentDark: lighter(0.38), accentLightDark: lighter(0.55),
+      });
+    }
+    const page = background && this.hexToRgb(background);
+    if (background && page) {
+      if ((0.299 * page.r + 0.587 * page.g + 0.114 * page.b) / 255 > 0.5) {
+        const raised = this.mixColors(background, '#000000', 0.04);
+        Object.assign(next, { background, surfaceElevated: raised, cardHover: raised });
+      } else {
+        const raised = (amount: number) => this.mixColors(background, '#FFFFFF', amount);
+        Object.assign(next, {
+          backgroundDark: background, surfaceDark: raised(0.07), cardDark: raised(0.07),
+          surfaceElevatedDark: raised(0.15), cardHoverDark: raised(0.15), dividerDark: raised(0.15),
+        });
+      }
+    }
+    if (!Object.keys(next).length) return;
+    replaced = Object.fromEntries(Object.keys(next).map((name) => [name, palette[name]]));
+    Object.assign(palette, next);
+  }
 
   // ═══════════════════════════════════════════════════════════════════════════
   // PRIMARY PALETTE - LIGHT MODE
@@ -153,26 +208,32 @@ export class MediasfuColors {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /** Brand gradient - Primary to secondary to accent blend. */
+  /** The tint in the corner of the join page. */
+  static pageGlow(darkMode = false): string {
+    if (!replaced) return darkMode ? '#1E1B4B' : '#E0E7FF';
+    return darkMode ? this.mixColors(this.backgroundDark, this.primary, 0.22) : this.mixColors(this.background, this.primary, 0.12);
+  }
+
   static brandGradient(darkMode = false): string {
     const colors = darkMode
-      ? ['#818CF8', '#60A5FA', '#22D3EE']
-      : ['#6366F1', '#3B82F6', '#06B6D4'];
+      ? [this.primaryDark, this.secondaryDarkMode, this.accentDark]
+      : [this.primary, this.secondary, this.accent];
     return `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 50%, ${colors[2]} 100%)`;
   }
 
   /** Simple brand gradient - Primary to secondary only. */
   static simpleBrandGradient(darkMode = false): string {
     const colors = darkMode
-      ? ['#818CF8', '#60A5FA']
-      : ['#6366F1', '#3B82F6'];
+      ? [this.primaryDark, this.secondaryDarkMode]
+      : [this.primary, this.secondary];
     return `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 100%)`;
   }
 
   /** Premium accent gradient - Cyan to indigo sweep. */
   static accentGradient(darkMode = false): string {
     const colors = darkMode
-      ? ['#22D3EE', '#818CF8']
-      : ['#06B6D4', '#6366F1'];
+      ? [this.accentDark, this.primaryDark]
+      : [this.accent, this.primary];
     return `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 100%)`;
   }
 
@@ -186,6 +247,7 @@ export class MediasfuColors {
 
   /** Iridescent gradient - Multi-color holographic effect. */
   static iridescentGradient(darkMode = false): string {
+    if (replaced?.primary) return this.brandGradient(darkMode);
     const colors = darkMode
       ? ['#818CF8', '#60A5FA', '#22D3EE', '#2DD4BF', '#34D399']
       : ['#6366F1', '#3B82F6', '#06B6D4', '#14B8A6', '#10B981'];
@@ -194,6 +256,7 @@ export class MediasfuColors {
 
   /** Aurora gradient - Northern lights effect. */
   static auroraGradient(darkMode = false): string {
+    if (replaced?.primary) return this.accentGradient(darkMode);
     const colors = darkMode
       ? ['#10B981', '#22D3EE', '#60A5FA', '#818CF8']
       : ['#059669', '#06B6D4', '#3B82F6', '#6366F1'];
@@ -210,6 +273,7 @@ export class MediasfuColors {
 
   /** Ocean gradient - Deep blue to teal. */
   static oceanGradient(darkMode = false): string {
+    if (replaced?.primary) return this.brandGradient(darkMode);
     const colors = darkMode
       ? ['#3B82F6', '#22D3EE', '#10B981']
       : ['#2563EB', '#06B6D4', '#059669'];
@@ -219,8 +283,8 @@ export class MediasfuColors {
   /** Radial brand gradient - For circular elements. */
   static radialBrandGradient(darkMode = false): string {
     const colors = darkMode
-      ? ['#818CF8', '#60A5FA', '#0F172A']
-      : ['#6366F1', '#3B82F6', '#F8FAFC'];
+      ? [this.primaryDark, this.secondaryDarkMode, this.backgroundDark]
+      : [this.primary, this.secondary, this.background];
     return `radial-gradient(circle, ${colors[0]} 0%, ${colors[1]} 50%, ${colors[2]} 100%)`;
   }
 
@@ -488,7 +552,7 @@ export class MediasfuColors {
 
   /** Dropdown background color with proper contrast. */
   static dropdownBackground(darkMode = false): string {
-    return darkMode ? '#1E293B' : '#FFFFFF';
+    return darkMode ? this.surfaceDark : '#FFFFFF';
   }
 
   /** Dropdown item hover/selected background. */

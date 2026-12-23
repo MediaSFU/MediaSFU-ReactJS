@@ -287,8 +287,8 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
       padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
       background: isSelected
         ? isDarkMode
-          ? 'rgba(59, 130, 246, 0.2)'
-          : 'rgba(59, 130, 246, 0.1)'
+          ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+          : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
         : isDarkMode
           ? 'rgba(255,255,255,0.05)'
           : 'rgba(0,0,0,0.02)',
@@ -328,8 +328,8 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
           alignItems: 'flex-start',
           gap: `${MediasfuSpacing.sm}px`,
           padding: `${MediasfuSpacing.md}px`,
-          backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.1)',
-          border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.3)' : 'rgba(59, 130, 246, 0.25)'}`,
+          backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1),
+          border: `1px solid ${isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.25)}`,
           borderRadius: MediasfuBorders.md,
           margin: `0 ${MediasfuSpacing.md}px`,
         }}
@@ -337,7 +337,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
         <FontAwesomeIcon
           icon={faCamera}
           style={{
-            color: isDarkMode ? '#60a5fa' : '#3b82f6',
+            color: isDarkMode ? MediasfuColors.secondaryDarkMode : MediasfuColors.secondary,
             fontSize: MediasfuTypography.sizeTitleSmall,
             marginTop: 2,
           }}
@@ -347,7 +347,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
             style={{
               fontWeight: 600,
               fontSize: MediasfuTypography.sizeBodyCompact,
-              color: isDarkMode ? '#93c5fd' : '#2563eb',
+              color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
               marginBottom: 4,
             }}
           >
@@ -356,7 +356,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
           <div
             style={{
               fontSize: MediasfuTypography.sizeBodySmall,
-              color: isDarkMode ? '#bfdbfe' : '#3b82f6',
+              color: isDarkMode ? '#bfdbfe' : MediasfuColors.secondary,
               lineHeight: 1.4,
             }}
           >
@@ -617,8 +617,8 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
     background: isSelected
       ? isDarkMode
-        ? 'rgba(59, 130, 246, 0.2)'
-        : 'rgba(59, 130, 246, 0.1)'
+        ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)
+        : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1)
       : isDarkMode
         ? 'rgba(255,255,255,0.05)'
         : 'rgba(0,0,0,0.02)',
@@ -662,7 +662,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
         elevation={4}
         style={{
           ...modalStyle,
-          backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+          backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
           boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',
         }}
       >
@@ -774,15 +774,15 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
                 alignItems: 'flex-start',
                 gap: `${MediasfuSpacing.sm}px`,
                 padding: `${MediasfuSpacing.md}px`,
-                backgroundColor: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.1)',
-                border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.3)' : 'rgba(59, 130, 246, 0.25)'}`,
+                backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1),
+                border: `1px solid ${isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.25)}`,
                 borderRadius: MediasfuBorders.md,
               }}
             >
               <FontAwesomeIcon
                 icon={faCamera}
                 style={{
-                  color: isDarkMode ? '#60a5fa' : '#3b82f6',
+                  color: isDarkMode ? MediasfuColors.secondaryDarkMode : MediasfuColors.secondary,
                   fontSize: MediasfuTypography.sizeTitleSmall,
                   marginTop: 2,
                 }}
@@ -792,7 +792,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
                   style={{
                     fontWeight: 600,
                     fontSize: MediasfuTypography.sizeBodyCompact,
-                    color: isDarkMode ? '#93c5fd' : '#2563eb',
+                    color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
                     marginBottom: 4,
                   }}
                 >
@@ -801,7 +801,7 @@ export const ModernMediaSettingsModal: React.FC<ModernMediaSettingsModalProps> =
                 <div
                   style={{
                     fontSize: MediasfuTypography.sizeBodySmall,
-                    color: isDarkMode ? '#bfdbfe' : '#3b82f6',
+                    color: isDarkMode ? '#bfdbfe' : MediasfuColors.secondary,
                     lineHeight: 1.4,
                   }}
                 >

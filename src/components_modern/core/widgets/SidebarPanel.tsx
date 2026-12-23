@@ -103,7 +103,7 @@ export const SidebarPanel: React.FC<SidebarPanelProps> = ({
       display: 'flex',
       flexDirection: 'column',
       background: isDarkMode
-        ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+        ? `linear-gradient(180deg, ${MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.98)} 0%, ${MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.95)} 100%)`
         : 'linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.95) 100%)',
       backdropFilter: 'blur(20px)',
       WebkitBackdropFilter: 'blur(20px)',

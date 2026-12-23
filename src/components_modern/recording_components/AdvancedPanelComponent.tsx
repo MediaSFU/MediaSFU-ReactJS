@@ -84,11 +84,11 @@ const helperTextStyle = (isDarkMode: boolean): React.CSSProperties => ({
   fontSize: MediasfuTypography.sizeCaption,
   marginTop: 6,
   fontStyle: 'italic',
-  color: isDarkMode ? 'rgba(255,255,255,0.45)' : 'rgba(15,23,42,0.6)',
+  color: isDarkMode ? 'rgba(255,255,255,0.45)' : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.6),
 });
 
 const optionStyle = (isDarkMode: boolean): React.CSSProperties => ({
-  backgroundColor: isDarkMode ? '#1e293b' : '#ffffff',
+  backgroundColor: isDarkMode ? MediasfuColors.surfaceDark : '#ffffff',
   color: isDarkMode ? '#e2e8f0' : '#1e293b',
 });
 

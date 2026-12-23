@@ -515,11 +515,11 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
     display: 'flex',
     alignItems: 'center',
     padding: `${MediasfuSpacing.xs}px ${MediasfuSpacing.sm}px`,
-    background: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.1)',
+    background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1),
     borderRadius: MediasfuBorders.sm,
     marginBottom: MediasfuSpacing.xs,
     fontSize: MediasfuTypography.sizeBodySmall,
-    border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.3)' : 'rgba(59, 130, 246, 0.2)'}`,
+    border: `1px solid ${isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.2)}`,
   };
 
   // Info box style for helpful messages
@@ -530,9 +530,9 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
     padding: '10px 12px',
     borderRadius: MediasfuBorders.md,
     backgroundColor: isDarkMode 
-      ? 'rgba(59, 130, 246, 0.12)' 
-      : 'rgba(59, 130, 246, 0.08)',
-    border: `1px solid ${isDarkMode ? 'rgba(59, 130, 246, 0.25)' : 'rgba(59, 130, 246, 0.15)'}`,
+      ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.12) 
+      : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.08),
+    border: `1px solid ${isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.25) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15)}`,
     marginBottom: MediasfuSpacing.sm,
   };
 
@@ -542,7 +542,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
     gap: 6,
     fontSize: MediasfuTypography.sizeBodySmall,
     fontWeight: 600,
-    color: isDarkMode ? '#93c5fd' : '#2563eb',
+    color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
   };
 
   const infoBoxTextStyle: React.CSSProperties = {
@@ -805,14 +805,14 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
             icon={faReply} 
             style={{ 
               marginRight: 6, 
-              color: isDarkMode ? '#93c5fd' : '#2563eb',
+              color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
               fontSize: MediasfuTypography.sizeCaption,
             }} 
           />
           <span style={{ 
             fontWeight: 600, 
             marginRight: 4,
-            color: isDarkMode ? '#93c5fd' : '#2563eb',
+            color: isDarkMode ? '#93c5fd' : MediasfuColors.secondaryDark,
           }}>
             {replyInfo.text}
           </span>
@@ -896,7 +896,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
       elevation={4}
       style={{
         ...modalStyle,
-        backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+        backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
         boxShadow: '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',
       }}
     >

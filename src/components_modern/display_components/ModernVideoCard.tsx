@@ -357,7 +357,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
       background: 'rgba(0, 0, 0, 0.65)',
       backdropFilter: 'blur(10px)',
       WebkitBackdropFilter: 'blur(10px)',
-      border: `1px solid rgba(59, 130, 246, 0.5)`,
+      border: `1px solid ${MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.5)}`,
       borderRadius: 10,
     };
 
@@ -404,7 +404,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
     height: '100%',
     borderRadius: `${borderRadius}px`,
     overflow: 'hidden',
-    backgroundColor: backgroundColor || (isDarkMode ? '#0F172A' : '#F1F5F9'),
+    backgroundColor: backgroundColor || (isDarkMode ? MediasfuColors.backgroundDark : '#F1F5F9'),
     boxShadow: showWaveform
       ? `0 0 0 2.5px ${MediasfuColors.success}, ${MediasfuColors.elevation(2, isDarkMode)}`
       : MediasfuColors.elevation(2, isDarkMode),
@@ -524,7 +524,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
         eventType={eventType}
         forceFullDisplay={forceFullDisplay}
         videoStream={videoStream}
-        backgroundColor={backgroundColor || (isDarkMode ? '#0F172A' : '#F1F5F9')}
+        backgroundColor={backgroundColor || (isDarkMode ? MediasfuColors.backgroundDark : '#F1F5F9')}
         doMirror={doMirror}
         {...videoDisplayProps}
       />

@@ -55,7 +55,7 @@ const selectStyle = (isDarkMode: boolean): React.CSSProperties => ({
 });
 
 const optionStyle = (isDarkMode: boolean): React.CSSProperties => ({
-  backgroundColor: isDarkMode ? '#1e293b' : '#ffffff',
+  backgroundColor: isDarkMode ? MediasfuColors.surfaceDark : '#ffffff',
   color: isDarkMode ? '#e2e8f0' : '#1e293b',
 });
 

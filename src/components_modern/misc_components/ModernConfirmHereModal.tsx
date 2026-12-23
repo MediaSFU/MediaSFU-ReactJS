@@ -180,7 +180,7 @@ const ModernConfirmHereModal: React.FC<ModernConfirmHereModalOptions> = ({
     transform: isMounted ? 'scale(1) translateY(0)' : 'scale(0.9) translateY(20px)',
     transition: 'transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1)',
     background: isDarkMode 
-      ? 'linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.95))'
+      ? `linear-gradient(135deg, ${MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.95)}, ${MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.95)})`
       : 'linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(241, 245, 249, 0.95))',
     borderRadius: 20,
     border: isDarkMode 

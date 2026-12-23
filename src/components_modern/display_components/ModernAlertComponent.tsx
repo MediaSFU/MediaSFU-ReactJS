@@ -17,6 +17,7 @@
  * ```
  */
 
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { MediasfuSpacing } from '../core/theme/MediasfuSpacing';
 import { MediasfuTypography } from '../core/theme/MediasfuTypography';
@@ -142,10 +143,10 @@ const getAlertColors = (type: 'success' | 'error' | 'warning' | 'info', isDarkMo
       icon: '#F59E0B',
     },
     info: {
-      bg: isDarkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.1)',
-      border: isDarkMode ? 'rgba(59, 130, 246, 0.4)' : 'rgba(59, 130, 246, 0.3)',
-      glow: 'rgba(59, 130, 246, 0.3)',
-      icon: '#3B82F6',
+      bg: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.15) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.1),
+      border: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.4) : MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3),
+      glow: MediasfuColors.hexToRgba(MediasfuColors.secondary, 0.3),
+      icon: MediasfuColors.secondary,
     },
   };
   return colors[type];
@@ -237,7 +238,7 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
 
   const colors = getAlertColors(type, isDarkMode);
   const surfaceColor = isDarkMode
-    ? 'rgba(15, 23, 42, 0.97)'
+    ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.97)
     : 'rgba(255, 255, 255, 0.98)';
   const primaryTextColor = isDarkMode ? '#F8FAFC' : '#0F172A';
   const secondaryControlColor = isDarkMode ? '#CBD5E1' : '#334155';
@@ -332,8 +333,8 @@ export const ModernAlertComponent: React.FC<ModernAlertComponentProps> = ({
     borderRadius: '50%',
     backgroundColor: isDarkMode
       ? 'rgba(255, 255, 255, 0.08)'
-      : 'rgba(15, 23, 42, 0.06)',
-    border: `1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : 'rgba(15, 23, 42, 0.08)'}`,
+      : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.06),
+    border: `1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.1)' : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.08)}`,
     cursor: 'pointer',
     color: secondaryControlColor,
     transition: MediasfuAnimations.transitionInteractive(MediasfuAnimations.fast, MediasfuAnimations.smooth),

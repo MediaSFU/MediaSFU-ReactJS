@@ -93,6 +93,7 @@ export const hintMisspeltOptions = (component: string, given: object, known: rea
 
 /** Every option of the ready-made rooms. */
 export const ROOM_OPTION_NAMES: readonly string[] = [
+  'config',
   'initialTranslationState',
   'PrejoinPage',
   'localLink',

@@ -1,5 +1,9 @@
 ## 4.9.0 — 2026-12-23
 
+- **A room in one line.** `<MediasfuRoom room="p12345678" name="ava" server="/api/mediasfu" />` joins at once, shows what is happening before and after the call, and keeps your key on your server. Leave out `room` to create one, leave out `name` for the form. `preset` picks a call, meeting, webinar, broadcast or audio room.
+- **`config` for the usual changes:** your logo, two colors, the buttons to hide, light or dark, and whether the microphone and camera start on. It works on `MediasfuRoom` and on `ModernMediasfuGeneric`. Without it, nothing looks different.
+- **`useMediasfuRoom` for your own screens:** the people, their video, the controls and the error in one hook, with nothing to connect.
+- **A failed join is reported as one.** When the media server could not be reached, `onPreJoinError` now runs, and `onRoomEnded` no longer does.
 - **The Create / Join form stays usable after a refused key.** With a missing or placeholder key the whole form stayed locked until the page was reloaded.
 - **You are told why a room did not start.** The new option `onPreJoinError` says what went wrong when a room could not be created or joined. Before, an app without our form got no message at all. Without a listener, the reason goes to the console.
 - **You are told when the call is over.** The new option `onRoomEnded` runs once when this person is out of the room: they left, were removed, or the room ended.

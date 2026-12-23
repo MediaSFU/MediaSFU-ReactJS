@@ -1431,7 +1431,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                   ? MediasfuColors.hexToRgba(MediasfuColors.info, 0.15)
                   : MediasfuColors.hexToRgba(MediasfuColors.info, 0.1),
                 borderRadius: MediasfuBorders.sm,
-                color: isDarkMode ? '#60a5fa' : '#2563eb',
+                color: isDarkMode ? MediasfuColors.secondaryDarkMode : MediasfuColors.secondaryDark,
                 fontSize: MediasfuTypography.bodySmall.fontSize,
               }}
             >
@@ -1736,7 +1736,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                       ? MediasfuColors.hexToRgba(MediasfuColors.info, 0.1)
                       : MediasfuColors.hexToRgba(MediasfuColors.info, 0.05),
                     borderRadius: MediasfuBorders.sm,
-                    color: isDarkMode ? '#60a5fa' : '#2563eb',
+                    color: isDarkMode ? MediasfuColors.secondaryDarkMode : MediasfuColors.secondaryDark,
                     fontSize: MediasfuTypography.bodySmall.fontSize,
                     display: 'flex',
                     alignItems: 'center',
@@ -2043,7 +2043,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
                   : MediasfuColors.hexToRgba(MediasfuColors.info, 0.05),
                 borderRadius: MediasfuBorders.sm,
                 fontSize: MediasfuTypography.bodySmall.fontSize,
-                color: isDarkMode ? '#60a5fa' : '#2563eb',
+                color: isDarkMode ? MediasfuColors.secondaryDarkMode : MediasfuColors.secondaryDark,
               }}>
                 <strong>Current Voice:</strong>{' '}
                 {voiceSelectionMode === 'clone' && voiceCloneConfig

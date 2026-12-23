@@ -586,7 +586,7 @@ export const ModernPanelistsModal: React.FC<ModernPanelistsModalProps> = ({
       elevation={isSidebarMode ? 0 : 4}
       style={{
         ...modalStyle,
-        backgroundColor: isDarkMode ? 'rgba(15, 23, 42, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+        backgroundColor: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.82) : 'rgba(255, 255, 255, 0.88)',
         boxShadow: isSidebarMode 
           ? 'none'
           : '0 8px 32px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2)',

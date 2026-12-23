@@ -101,7 +101,7 @@ export const ModernMainContainerComponent: React.FC<ModernMainContainerComponent
     
     if (enableGradientBackground) {
       return isDarkMode
-        ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F172A 100%)'
+        ? `linear-gradient(135deg, ${MediasfuColors.backgroundDark} 0%, ${MediasfuColors.surfaceDark} 50%, ${MediasfuColors.backgroundDark} 100%)`
         : 'linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 50%, #F8FAFC 100%)';
     }
     
@@ -109,7 +109,7 @@ export const ModernMainContainerComponent: React.FC<ModernMainContainerComponent
       return MediasfuColors.glassBackground(isDarkMode);
     }
     
-    return isDarkMode ? '#0F172A' : '#F8FAFC';
+    return isDarkMode ? MediasfuColors.backgroundDark : '#F8FAFC';
   };
 
   // Container styles

@@ -11,6 +11,7 @@
  * remembered per room on their device; a small button in the corner (and the grid tile) brings it back. The corner,
  * size and captions on or off are remembered for every room.
  */
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { CustomComponentOverride } from '../../@types/types';
@@ -390,7 +391,7 @@ export const isSignAvatarParticipant = (name: string | null | undefined): boolea
 
 const iconButton = (dark: boolean): React.CSSProperties => ({
   minWidth: 32, height: 32, borderRadius: 8, border: 'none', padding: '0 8px', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-  background: dark ? 'rgba(15,23,42,0.78)' : 'rgba(255,255,255,0.92)', color: dark ? '#f8fafc' : '#0f172a',
+  background: dark ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.78) : 'rgba(255,255,255,0.92)', color: dark ? '#f8fafc' : '#0f172a',
   boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
 });
 
@@ -416,7 +417,7 @@ export const SignAvatarTileControls: React.FC<{ isDarkMode?: boolean; options?: 
   return (
     <div data-testid="sign-avatar-tile-placeholder"
       style={{ position: 'absolute', inset: 0, zIndex: 5, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        gap: 10, background: isDarkMode ? 'rgba(15,23,42,0.92)' : 'rgba(241,245,249,0.95)', color: ui.theme.text, fontSize: 13, textAlign: 'center', padding: 12 }}>
+        gap: 10, background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.92) : 'rgba(241,245,249,0.95)', color: ui.theme.text, fontSize: 13, textAlign: 'center', padding: 12 }}>
       <span>{dock.mode === 'pip' ? l.avatarPoppedOut : l.avatarFloating}</span>
       <button type="button" onClick={dock.dock} style={iconButton(isDarkMode)}>{l.dockAvatar}</button>
     </div>
@@ -549,7 +550,7 @@ export const ModernSignAvatarFrame: React.FC<SignAvatarFrameProps> = ({
       className={ui.className('avatarFrame')}
       style={ui.style('avatarFrame', {
         ...position, zIndex: !popped && placement?.clear === false ? 999 : 2147483000, boxSizing: 'border-box', padding: 8, borderRadius: t.radius,
-        background: isDarkMode ? 'rgba(15,23,42,0.94)' : 'rgba(255,255,255,0.97)', border: `1px solid ${t.border}`,
+        background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.94) : 'rgba(255,255,255,0.97)', border: `1px solid ${t.border}`,
         boxShadow: '0 12px 32px rgba(0,0,0,0.35)', color: t.text, display: 'flex', flexDirection: 'column', gap: 6,
         // drawn on document.body or in the pop-out window: nothing to inherit a font from
         fontFamily: t.fontFamily || FONT,
@@ -625,7 +626,7 @@ export const SignAvatarRestoreButton: React.FC<{
       style={{ position: 'fixed', ...pos, zIndex: placement?.clear === false ? 999 : 2147483000, height: RESTORE_SIZE, minWidth: RESTORE_SIZE, padding: '0 14px 0 10px',
         display: 'flex', alignItems: 'center', gap: 6, borderRadius: RESTORE_SIZE / 2, cursor: 'pointer', fontSize: 13, fontWeight: 600,
         fontFamily: t.fontFamily || FONT, color: t.text, border: `1px solid ${t.border}`,
-        background: isDarkMode ? 'rgba(15,23,42,0.94)' : 'rgba(255,255,255,0.97)', boxShadow: '0 6px 18px rgba(0,0,0,0.3)' }}>
+        background: isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.94) : 'rgba(255,255,255,0.97)', boxShadow: '0 6px 18px rgba(0,0,0,0.3)' }}>
       <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>🤟</span>
       <span>{l.showAvatar}</span>
     </button>

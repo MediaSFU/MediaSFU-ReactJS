@@ -112,7 +112,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
     // Flutter adds subtle border in dark mode for visual separation
     if (isDarkMode) {
       return showBorder 
-        ? `1px solid rgba(99, 102, 241, 0.4)` // brand primary with alpha
+        ? `1px solid ${MediasfuColors.hexToRgba(MediasfuColors.primary, 0.4)}` // brand primary with alpha
         : `1px solid rgba(255, 255, 255, 0.1)`; // subtle white border
     }
     
@@ -137,7 +137,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
     // When NOT using roundedImage, apply background/border to outer container
     ...(!roundedImage && {
       background: hasImage 
-        ? (isDarkMode ? '#1E293B' : '#E2E8F0')
+        ? (isDarkMode ? MediasfuColors.surfaceDark : '#E2E8F0')
         : (showGradientBackground ? getInitialsGradient() : getSolidBackground()),
       border: hasImage ? 'none' : getBorderStyle(),
       borderRadius: '12px',
@@ -164,7 +164,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
     overflow: 'hidden',
     flexShrink: 0,
     background: hasImage 
-      ? (isDarkMode ? '#1E293B' : '#E2E8F0')
+      ? (isDarkMode ? MediasfuColors.surfaceDark : '#E2E8F0')
       : (showGradientBackground ? getInitialsGradient() : getSolidBackground()),
     border: hasImage ? 'none' : getBorderStyle(),
     boxShadow: isDarkMode ? '0 2px 8px rgba(0, 0, 0, 0.2)' : '0 2px 8px rgba(0, 0, 0, 0.1)',

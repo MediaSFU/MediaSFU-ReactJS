@@ -183,6 +183,17 @@ export * from './components/mediasfuComponents/MediasfuChat';
 // Modern UI Event Rooms
 export * from './components_modern/mediasfu_components/ModernMediasfuGeneric';
 export * from './components_modern/mediasfu_components/ModernMediasfuGenericHead';
+export { MediasfuRoom, useMediasfuRoom } from './components_modern/mediasfu_components/MediasfuRoom';
+export type {
+  MediasfuRoomOptions,
+  MediasfuRoomState,
+  RoomPerson,
+  RoomStartOptions,
+  UseMediasfuRoomOptions,
+} from './components_modern/mediasfu_components/MediasfuRoom';
+export { roomServerFunctions } from './components_modern/mediasfu_components/roomConfig';
+export type { RoomConfig, RoomPart, RoomPreset, RoomServer } from './components_modern/mediasfu_components/roomConfig';
+export type { RoomColors } from './components_modern/core/theme/MediasfuColors';
 // Optional hosted-surface building block for custom UIs
 export { SidebarPanel } from './components_modern/core/widgets/SidebarPanel';
 export type { SidebarPanelProps } from './components_modern/core/widgets/SidebarPanel';

@@ -213,7 +213,7 @@ export const ModernPagination: React.FC<ModernPaginationOptions> = ({
     height: paginationHeight,
     background: backgroundColor || (enableGlassmorphism
       ? MediasfuColors.glassBackground(resolvedIsDarkMode)
-      : resolvedIsDarkMode ? 'rgba(15, 23, 42, 0.9)' : 'rgba(255, 255, 255, 0.9)'),
+      : resolvedIsDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.9) : 'rgba(255, 255, 255, 0.9)'),
     backdropFilter: enableGlassmorphism ? 'blur(12px)' : 'none',
     WebkitBackdropFilter: enableGlassmorphism ? 'blur(12px)' : 'none',
     borderRadius: `${MediasfuBorders.md}px`,
@@ -239,8 +239,8 @@ export const ModernPagination: React.FC<ModernPaginationOptions> = ({
     cursor: disabled ? 'not-allowed' : 'pointer',
     background: 'transparent',
     color: disabled
-      ? (resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.3)' : 'rgba(15, 23, 42, 0.3)')
-      : (resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.8)' : 'rgba(15, 23, 42, 0.8)'),
+      ? (resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.3)' : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.3))
+      : (resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.8)' : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.8)),
     opacity: disabled ? 0.5 : 1,
     transition: MediasfuAnimations.transitionInteractive(MediasfuAnimations.fast),
   });
@@ -280,7 +280,7 @@ export const ModernPagination: React.FC<ModernPaginationOptions> = ({
       background: isHovered
         ? (resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.15)')
         : (resolvedIsDarkMode ? 'transparent' : 'rgba(0, 0, 0, 0.05)'),
-      color: resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.9)' : 'rgba(15, 23, 42, 0.9)',
+      color: resolvedIsDarkMode ? 'rgba(255, 255, 255, 0.9)' : MediasfuColors.hexToRgba(MediasfuColors.backgroundDark, 0.9),
       transform: isHovered ? 'scale(1.02)' : 'scale(1)',
       ...inactivePageStyle,
     };

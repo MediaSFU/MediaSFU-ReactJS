@@ -68,6 +68,10 @@ export interface ModernPreJoinPageOptions {
   noUIPreJoinOptions?: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions;
   createMediaSFURoom?: CreateRoomOnMediaSFUType;
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
+  /** What the form starts with. With a `meetingID` it opens on Join; the person can still change everything. */
+  prefill?: { meetingID?: string; userName?: string; eventType?: string; duration?: number; capacity?: number };
+  /** Show `imgSrc` as it is, wide logos too, not inside the round frame. */
+  plainLogo?: boolean;
   // Modern UI props
   isDarkMode?: boolean;
   /**
@@ -104,6 +108,8 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   onPreJoinError,
   joinMediaSFURoom = joinRoomOnMediaSFU,
   isDarkMode = true,
+  prefill,
+  plainLogo = false,
   enableSignAssist = false,
   signCreditPurchaseUrl = DEFAULT_SIGN_CREDIT_PURCHASE_URL,
   signAssistOptions,
@@ -126,11 +132,11 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
 
   // Form state
   const [isCreateMode, setIsCreateMode] = useState(false);
-  const [name, setName] = useState('');
-  const [duration, setDuration] = useState('');
-  const [eventType, setEventType] = useState('');
-  const [capacity, setCapacity] = useState('');
-  const [eventID, setEventID] = useState('');
+  const [name, setName] = useState(prefill?.userName ?? '');
+  const [duration, setDuration] = useState(prefill?.duration ? String(prefill.duration) : '');
+  const [eventType, setEventType] = useState(prefill?.eventType ?? '');
+  const [capacity, setCapacity] = useState(prefill?.capacity ? String(prefill.capacity) : '');
+  const [eventID, setEventID] = useState(prefill?.meetingID ?? '');
   const [error, setErrorText] = useState('');
   const [isMounted, setIsMounted] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -819,8 +825,8 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   // Light: [Color(0xFFE0E7FF), Color(0xFFF8FAFC)] - light indigo/white
   const getGradient = (): string => {
     return isDarkMode
-      ? 'linear-gradient(135deg, #0F172A 0%, #1E1B4B 100%)'
-      : 'linear-gradient(135deg, #E0E7FF 0%, #F8FAFC 100%)';
+      ? `linear-gradient(135deg, ${MediasfuColors.backgroundDark} 0%, ${MediasfuColors.pageGlow(true)} 100%)`
+      : `linear-gradient(135deg, ${MediasfuColors.pageGlow(false)} 0%, ${MediasfuColors.background} 100%)`;
   };
 
   const containerStyle: CSSProperties = {
@@ -976,9 +982,13 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
         style={formContainerStyle}
       >
         {/* Logo with gradient ring */}
-        <div style={logoContainerStyle}>
-          <img src={imgSrc} alt="MediaSFU Logo" style={logoStyle} />
-        </div>
+        {plainLogo ? (
+          <img src={imgSrc} alt="" style={{ maxHeight: 64, maxWidth: 220, objectFit: 'contain', margin: `${MediasfuSpacing.md}px 0` }} />
+        ) : (
+          <div style={logoContainerStyle}>
+            <img src={imgSrc} alt="MediaSFU Logo" style={logoStyle} />
+          </div>
+        )}
 
         <h1 style={titleStyle}>
           {isCreateMode ? 'Create a Room' : 'Join a Room'}

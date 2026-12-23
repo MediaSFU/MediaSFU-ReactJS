@@ -1,3 +1,4 @@
+import { MediasfuColors } from '../core/theme/MediasfuColors';
 import React, { useRef, useMemo, useState } from 'react';
 import type { CustomComponentOverride } from '../../@types/types';
 import { renderWithOverride, withOverride } from '../../components/mediasfuComponents/overrideHelpers';
@@ -204,7 +205,7 @@ export const ModernSignAssistPanelView: React.FC<SignAssistPanelViewProps> = ({
               <select aria-label={l.outputLanguage} data-testid="sign-assist-output-language" disabled={busy !== null}
                 value={findOutputLanguage(outputChoices, outputLanguage)?.code ?? outputLanguage}
                 onChange={(e) => { void changeOutputLanguage(e.target.value); }}
-                style={{ background: isDarkMode ? '#1e293b' : '#fff', color: t.text, border: `1px solid ${t.border}`, borderRadius: 8, padding: '4px 8px', fontSize: 13, maxWidth: 180 }}>
+                style={{ background: isDarkMode ? MediasfuColors.surfaceDark : '#fff', color: t.text, border: `1px solid ${t.border}`, borderRadius: 8, padding: '4px 8px', fontSize: 13, maxWidth: 180 }}>
                 {!findOutputLanguage(outputChoices, outputLanguage) && <option value={outputLanguage}>{outputName}</option>}
                 {outputChoices.map((o) => <option key={o.code || 'en'} value={o.code}>{o.label}</option>)}
               </select>

@@ -236,7 +236,7 @@ const ModernTooltipComponent: React.FC<ModernTooltipOptions> = ({
       width: 0,
       height: 0,
     };
-    const arrowColor = isDarkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(248, 250, 252, 0.95)';
+    const arrowColor = isDarkMode ? MediasfuColors.hexToRgba(MediasfuColors.surfaceDark, 0.95) : 'rgba(248, 250, 252, 0.95)';
 
     switch (position) {
       case 'top':

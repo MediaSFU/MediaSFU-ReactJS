@@ -11,9 +11,9 @@ const entry = path.resolve(process.argv[2] || path.join(__dirname, '../src/metho
 const isShared = /mediasfu-shared/.test(entry);
 
 /** A fresh copy of the SDK: a new page load. `disk` is what survives it. */
-function loadSdk({ fetch, disk, clock, crypto }) {
+function loadSdk({ fetch, disk, clock, crypto, localStorage: given }) {
   const cache = new Map();
-  const localStorage = disk && {
+  const localStorage = given || disk && {
     getItem: (k) => (disk.has(k) ? disk.get(k) : null), setItem: (k, v) => { disk.set(k, String(v)); }, removeItem: (k) => { disk.delete(k); },
   };
   class Clock extends Date { static now() { return clock.now; } }
@@ -65,7 +65,7 @@ const setUp = (plan, more = {}) => {
   const server = pretendServer(plan);
   const clock = { now: 1_800_000_000_000 };
   const disk = 'disk' in more ? more.disk : new Map();
-  const page = () => loadSdk({ fetch: server.fetch, disk, clock, crypto: 'crypto' in more ? more.crypto : globalThis.crypto });
+  const page = () => loadSdk({ fetch: server.fetch, disk, clock, localStorage: more.localStorage, crypto: 'crypto' in more ? more.crypto : globalThis.crypto });
   return { server, clock, disk, page, create: page() };
 };
 
@@ -171,6 +171,13 @@ const cases = {
   },
 };
 if (isShared) {
+  cases['a localStorage that does not work (Node 25, a page that forbids it) does not stop the create'] = async () => {
+    for (const localStorage of [{}, { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() {} }]) {
+      const { server, create } = setUp([], { localStorage });
+      assert.equal((await create({ payload: payload(), ...account })).success, true);
+      assert.equal(server.made(), 1);
+    }
+  };
   cases['a double click shares one key: ONE room'] = async () => {
     const { server, create } = setUp([], { disk: undefined });
     await Promise.all([create({ payload: payload(), ...account }), create({ payload: payload(), ...account })]);

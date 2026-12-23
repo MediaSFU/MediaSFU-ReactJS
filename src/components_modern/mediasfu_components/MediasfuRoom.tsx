@@ -138,10 +138,20 @@ export const MediasfuRoom: React.FC<MediasfuRoomOptions> = (props) => {
   const now = useRef({ props, merged, problem, ended, attempt, again, setProblem });
   now.current = { props, merged, problem, ended, attempt, again, setProblem };
 
+  // Our page goes away when the room opens. Which start that was tells the next page that the person comes back from it:
+  // that page appears before `ended` is set, and must not start a room or join by itself.
+  const roomOf = useRef(-1);
+
   const FirstPage = useMemo(() => {
     const Page: React.FC<ModernPreJoinPageOptions> = (page) => {
       const state = now.current;
       const { props: given } = state;
+      const [cameFrom] = useState(() => roomOf.current);
+      const cameBack = cameFrom === state.attempt;
+      useEffect(() => {
+        const mine = now.current.attempt;
+        return () => { roomOf.current = mine; };
+      }, []);
       const speaks = Boolean(given.name) || state.ended;
       useEffect(() => {
         beforeRoom.current = speaks;
@@ -151,7 +161,7 @@ export const MediasfuRoom: React.FC<MediasfuRoomOptions> = (props) => {
         given.onError?.(error);
         if (given.name) state.setProblem(error);
       };
-      if (state.ended) {
+      if (state.ended || (cameBack && !state.problem)) {
         return <Panel config={state.merged} title="You left the room" button={given.name && !given.room ? 'Start a new room' : 'Join again'} onPress={state.again} />;
       }
       const common = {
@@ -188,7 +198,7 @@ export const MediasfuRoom: React.FC<MediasfuRoomOptions> = (props) => {
           ) : (
             <Panel config={state.merged} busy title={given.room ? 'Joining the room' : 'Starting the room'} />
           )}
-          <ModernPreJoinPage key={state.attempt} {...common} returnUI={false} noUIPreJoinOptions={startOptions(given)} />
+          {!cameBack && <ModernPreJoinPage key={state.attempt} {...common} returnUI={false} noUIPreJoinOptions={startOptions(given)} />}
         </>
       );
     };
@@ -197,6 +207,8 @@ export const MediasfuRoom: React.FC<MediasfuRoomOptions> = (props) => {
 
   return (
     <ModernMediasfuGeneric
+      // Joining again starts from a clean room: nothing of the last call is left in it.
+      key={attempt}
       {...rest}
       {...functions}
       uiOverrides={uiOverrides}

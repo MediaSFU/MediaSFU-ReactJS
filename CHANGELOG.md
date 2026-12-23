@@ -10,6 +10,8 @@
 - **The Create / Join form stays usable after a refused key.** With a missing or placeholder key the whole form stayed locked until the page was reloaded.
 - **You are told why a room did not start.** The new option `onPreJoinError` says what went wrong when a room could not be created or joined. Before, an app without our form got no message at all. Without a listener, the reason goes to the console.
 - **You are told when the call is over.** The new option `onRoomEnded` runs once when this person is out of the room: they left, were removed, or the room ended.
+- **The end is the end.** With `returnUI={false}` and a room to create, a new room used to start as soon as the last one ended, and it was billed. Now nothing starts by itself. To start again, render the room again (with a new `key`). An app that joins a room and does not use `onRoomEnded` comes back in, as before.
+- **No red message when you leave.** An app with `onRoomEnded` says goodbye itself, so "You have been disconnected from the session." now shows only when the connection is lost.
 - **No placeholder key needed.** `PreJoinPage` no longer asks for credentials when you pass your own create or join function.
 - **Clear hints while you build.** The console now says when the API key is missing or still a placeholder, when a room without our form was given nothing to start, and when the first page does not match the options.
 - **A misspelt option is named.** In plain JavaScript, `credentails` now gets "Did you mean `credentials`?" in the console.

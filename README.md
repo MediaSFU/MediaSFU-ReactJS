@@ -187,25 +187,43 @@ npm install mediasfu-reactjs
 ```
 
 ```tsx
-import { ModernMediasfuGeneric } from "mediasfu-reactjs";
+import { MediasfuRoom } from "mediasfu-reactjs";
+import "mediasfu-reactjs/room.css";
 
 export default function App() {
   return (
-    <ModernMediasfuGeneric
-      credentials={{ apiUserName: "your-api-username", apiKey: "your-api-key" }}
-      connectMediaSFU={true}
-      containerStyle={{ minHeight: "100vh" }}
-    />
+    <MediasfuRoom credentials={{ apiUserName: "your-api-username", apiKey: "your-api-key" }} />
   );
 }
 ```
 
-> **Local prototypes only.** Passing credentials in the browser is fine for a
-> private local prototype. For a shared or deployed app, keep the real username
-> and key on your backend and replace **both** `createMediaSFURoom` and
-> `joinMediaSFURoom` with thin adapters to it — see
-> [Backend Requirement](#backend-requirement). Never ship a privileged API key
-> in a browser bundle.
+That is a complete room: the Create / Join form, video, chat, screen sharing and leave.
+
+**In your app, the key stays on your server.** Give the address of your two routes in place of `credentials`. With a
+name, the person goes straight in:
+
+```tsx
+<MediasfuRoom
+  preset="call"              // call, meeting, webinar, broadcast or audio
+  room="p12345678"           // leave it out to create a room
+  name="ava"                 // leave it out to show the form
+  server="/api/mediasfu"     // your routes, see Backend Requirement
+  config={{
+    logo: "/logo.svg",
+    colors: { accent: "#0f766e", background: "#06121a" },
+    hide: ["record", "polls"],
+    start: { microphone: true, camera: true },
+  }}
+  onError={(error) => console.warn(error.message)}
+  onEnded={() => navigate("/thank-you")}
+/>
+```
+
+Everything is optional, and your editor offers every value. `MediasfuRoom` also takes all options of
+`ModernMediasfuGeneric`, the room underneath it, such as `uiOverrides`. Rooms you already have keep working as they are.
+
+> **Credentials are for your own computer only.** Anyone who opens the page can read them. Never ship an API key in a
+> browser bundle: see [Backend Requirement](#backend-requirement).
 
 In a new Vite app, replace everything in `src/index.css` with `body { margin: 0; }`. The template's own page styles
 would push the room to one side.
@@ -226,24 +244,49 @@ Without `PrejoinPage`, the classic rooms open a page that asks for an existing r
 
 ## The options you need first
 
-| You want to | Option |
-| --- | --- |
-| Try it on your own computer | `credentials` |
-| Keep the key on your server | `createMediaSFURoom` and `joinMediaSFURoom`, both |
-| Use your own MediaSFU Open server | `localLink` |
-| Skip the form: name and room come from your app | `returnUI={false}` with `noUIPreJoinOptions`, and `renderUIExternally` for our screens ([example](#skip-the-join-form)) |
-| Show your own logo on the form | `imgSrc` |
-| Hide or change a button, a card or a window | `uiOverrides` ([example](#hide-a-button)) |
-| Put the room into a part of your page | `containerWidthFraction`, `containerHeightFraction` |
-| Know why a room did not start | `onPreJoinError` |
-| Know when the call is over, and stay on your page | `onRoomEnded`, `reloadOnExit={false}` ([example](#know-when-the-room-ended)) |
-| Build every screen yourself | `useMediasfuHeadless()` with `returnUI={false}` |
+| You want to | `MediasfuRoom` | `ModernMediasfuGeneric` |
+| --- | --- | --- |
+| Try it on your own computer | `credentials` | `credentials` |
+| Keep the key on your server | `server` | `createMediaSFURoom` and `joinMediaSFURoom`, both |
+| Skip the form: name and room come from your app | `name` and `room` | [example](#skip-the-join-form) |
+| Show your logo, your colors, a light room | `config` | `config` |
+| Leave out buttons | `config.hide`, or a `preset` | `config.hide` |
+| Start with the microphone or camera on | `config.start` | `config.start` |
+| Know why a room did not start | `onError` | `onPreJoinError` |
+| Know when the call is over | `onEnded` | `onRoomEnded`, with `reloadOnExit={false}` |
+| Replace a button, a card or a window | `uiOverrides` | `uiOverrides` |
+| Use your own MediaSFU Open server | `localLink` | `localLink` |
+| Put the room into a part of your page | `containerWidthFraction`, `containerHeightFraction` | the same |
+| Build every screen yourself | [`useMediasfuRoom()`](#your-own-screens) | `useMediasfuHeadless()` |
 
 Every option is explained in your editor when you point at it. A misspelt one is named in the browser console.
 
+### Your own screens
+
+The people, their video, the controls and the error in one hook. `engine` is the connection and everybody's sound; put it
+anywhere, it shows nothing:
+
+```tsx
+import { useMediasfuRoom } from "mediasfu-reactjs";
+
+export function Call() {
+  const room = useMediasfuRoom({ room: "p12345678", name: "ava", server: "/api/mediasfu" });
+  return (
+    <>
+      {room.engine}
+      {room.people.map((person) => <Tile key={person.name} person={person} />)}
+      <button onClick={room.controls.toggleMic}>{room.micOn ? "Mute" : "Unmute"}</button>
+      {room.error && <p>{room.error.message}</p>}
+    </>
+  );
+}
+```
+
+`Tile` is yours: `person.video` is a stream for a `<video>`, or `null` while the camera is off.
+
 ### Skip the join form
 
-Your app knows the person and the room. Start the room from there and show the complete MediaSFU screen:
+`<MediasfuRoom room={roomName} name={userName} server="/api/mediasfu" />` does it. With `ModernMediasfuGeneric`:
 
 ```tsx
 import {
@@ -280,29 +323,14 @@ or digits and starts with a letter.
 
 ### Hide a button
 
-`uiOverrides` replaces one part and keeps the rest. This removes screen sharing from the control bar:
-
 ```tsx
-import { ControlButtonsComponent, ModernMediasfuGeneric } from "mediasfu-reactjs";
-import type { MediasfuUICustomOverrides } from "mediasfu-reactjs";
-
-// Outside the component, so that it stays the same object between renders.
-const overrides: MediasfuUICustomOverrides = {
-  controlButtons: {
-    render: (props) => (
-      <ControlButtonsComponent
-        {...props}
-        buttons={props.buttons.filter((button) => button.icon?.iconName !== "desktop")}
-      />
-    ),
-  },
-};
-
-<ModernMediasfuGeneric uiOverrides={overrides} />;
+<MediasfuRoom server="/api/mediasfu" config={{ hide: ["screenShare", "record"] }} />
 ```
 
-The icons are `microphone-slash`, `video-slash`, `desktop`, `phone` (leave) and `users`. The menu and chat buttons
-have no `icon`: match `button.tooltip` there. Hiding a button does not take the right away: set that when you create the room, or as the host.
+The parts are `microphone`, `camera`, `screenShare`, `leave`, `people`, `chat`, `menu`, `record`, `polls`, `whiteboard`,
+`breakoutRooms`, `translation`, `signAssist`, `invite`, `devices`, `display`, `theme`, `eventSettings`, `requests`,
+`waiting`, `coHost`, `permissions` and `panelists`. Hiding a button does not take the right away: set that when your
+server creates the room, or as the host.
 
 ### Know when the room ended
 
@@ -362,8 +390,14 @@ This SDK needs a MediaSFU-compatible backend for room lifecycle, signaling, and 
 
 | Option | Use it when | What to pass |
 |---|---|---|
-| MediaSFU Cloud | You want managed infrastructure | Backend-backed `createMediaSFURoom` and `joinMediaSFURoom` callbacks |
+| MediaSFU Cloud | You want managed infrastructure | `server`, the address of your two routes (`MediasfuRoom`), or your own `createMediaSFURoom` and `joinMediaSFURoom` |
 | MediaSFU Open / CE | You want to self-host | `localLink="http://your-server:3000"` and your own server config |
+
+`server="/api/mediasfu"` sends `POST /api/mediasfu/create-room` and `POST /api/mediasfu/join-room` with the room request as
+JSON. Your routes add your key, pass the request to MediaSFU, and answer `{ success: true, data }` with MediaSFU's answer in
+`data`, or `{ success: false, error }`. The [guide](https://mediasfu.com/docs/usage/secure-backend-proxy/) has the complete
+server to copy. What people may do in the room, and sign language, are decided there too: they are fields of the create
+request. Send your own sign-in along with `server={{ url: "/api/mediasfu", headers: () => ({ Authorization: token }) }}`.
 
 Cloud room helpers target `https://mediasfu.com/v1/rooms/`. Put the real API
 credentials behind a secure proxy for production. MediaSFU Open is the media
@@ -531,18 +565,20 @@ npm 7 and newer installs these by itself:
 Blur and image backgrounds need no extra install: the package they use comes with the SDK and loads only when someone
 uses a background.
 
-### Optional CSS Import
-
-Critical styles for control buttons, containers, and core components are **automatically injected** at runtime — no manual import needed.
-
-If you need additional styling (e.g., custom modal themes, waiting room lists), you can optionally import the full stylesheet:
+### Styles
 
 ```tsx
-// Optional: Import for additional component styles
-import 'mediasfu-reactjs/dist/main.css';
+import 'mediasfu-reactjs/room.css';
 ```
 
-Most applications work perfectly without this import.
+These styles count inside the room only, so your page keeps its own buttons, links and headings (7 KB compressed).
+`mediasfu-reactjs/dist/main.css` is the older, complete file with all of Bootstrap. It still works; take one of the two.
+
+### Less to download
+
+Your build tool takes only what you use: the windows of the ready room load when someone opens them, your own screens need
+no code of ours for screens, and a single function costs 3 KB. If you like it explicit, import from
+`mediasfu-reactjs/headless` or `mediasfu-reactjs/methods`.
 
 ---
 
@@ -859,9 +895,9 @@ import {
 
 ### Colors and logo
 
-The room has a dark and a light look, chosen by the person in the room's settings. There are no CSS variables for its
-colors. To change how a part looks, replace that part with `uiOverrides`, or draw people with `customVideoCard`,
-`customAudioCard` and `customMiniCard`. `imgSrc` sets the logo of the join form.
+`config={{ logo, colors: { accent, background }, theme: "light" }}` sets your logo, mixes the room's palette from your two
+colors, and picks the look people start with. They count for every room on the page. To change how a single part looks, replace that part with `uiOverrides`, or draw people with `customVideoCard`,
+`customAudioCard` and `customMiniCard`.
 
 ### Custom Cards
 

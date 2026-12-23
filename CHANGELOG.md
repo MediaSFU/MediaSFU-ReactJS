@@ -7,7 +7,7 @@
 - **Clear hints while you build.** The console now says when the API key is missing or still a placeholder, when a room without our form was given nothing to start, and when the first page does not match the options.
 - **A misspelt option is named.** In plain JavaScript, `credentails` now gets "Did you mean `credentials`?" in the console.
 - **Explanations in your editor.** Every option of the rooms now has one.
-- **Safe retries.** `createRoomOnMediaSFU` takes an optional `idempotencyKey`: the same key returns the same room for 24 hours.
+- **Every create is its own room.** Two hosts with the same name who start a room in the same minute no longer land in one room. When the connection drops before the answer arrives, trying again gives you the room that was already made, not a second one. For retries of your own, `createRoomOnMediaSFU` takes an optional `idempotencyKey`: the same key returns the same room for 24 hours.
 
 ## 4.8.0 — 2026-12-11
 

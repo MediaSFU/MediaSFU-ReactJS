@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist/esm",
+    "declaration": false,
+    "declarationDir": null,
+    "declarationMap": false,
+    "sourceMap": false,
+    "inlineSources": false,
+    "incremental": false,
+    "removeComments": true
+  },
+  "include": ["src/global.d.ts", "src/@types/**/*.d.ts", "src/types/**/*.d.ts"],
+  "files": ["src/main.tsx", "src/headless.ts", "src/methods.ts"]
+}

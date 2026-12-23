@@ -5,40 +5,11 @@ import ModernPreJoinPage from '../misc_components/ModernPreJoinPage';
 import type { ModernPreJoinPageOptions } from '../misc_components/ModernPreJoinPage';
 import { ModernLoadingModal } from '../display_components/ModernLoadingModal';
 import { MediasfuColors } from '../core/theme/MediasfuColors';
-import AudioGrid from '../../components/displayComponents/AudioGrid';
-import { hintMisspeltOptions, hintOnce } from '../../methods/utils/developerHints';
+import { hintMisspeltOptions } from '../../methods/utils/developerHints';
 import type { PreJoinError } from '../../methods/utils/developerHints';
-import { useMediasfuHeadless } from '../../methods/utils/headless/useMediasfuHeadless';
-import type { MediasfuHeadless } from '../../methods/utils/headless/useMediasfuHeadless';
-import type { ParticipantMediaState } from '../../methods/utils/headless/participantState';
-import type { CreateMediaSFURoomOptions, JoinMediaSFURoomOptions } from '../../@types/types';
-import { ROOM_PRESETS, roomServerFunctions } from './roomConfig';
-import type { RoomConfig, RoomPart, RoomPreset, RoomServer } from './roomConfig';
-
-/** Which room, for whom, and who holds the key. */
-export interface RoomStartOptions {
-  /** The kind of room and the buttons it shows. Default `meeting`. When someone joins, the room keeps the kind it was made as. */
-  preset?: RoomPreset;
-  /** The room to join, for example `p12345678`. Leave it out to create one. */
-  room?: string;
-  /** The person: 2 to 10 letters or digits, starting with a letter. */
-  name?: string;
-  /**
-   * Your server, for example `/api/mediasfu`. It answers `/create-room` and `/join-room` and holds your API key:
-   * https://mediasfu.com/docs/usage/secure-backend-proxy/
-   */
-  server?: RoomServer;
-  /** Your API user name and key, in place of `server`. Only on your own computer: anyone who opens the page can read them. */
-  credentials?: { apiUserName: string; apiKey: string };
-  /** For a room this creates: minutes it lasts, and how many people fit. Default 60 minutes, 10 people. */
-  newRoom?: { duration?: number; capacity?: number };
-  /** Logo, colors, hidden buttons, and what is on at the start. */
-  config?: RoomConfig;
-  /** The room could not be created or joined. The person sees the reason, too. */
-  onError?: (error: PreJoinError) => void;
-  /** This person is out of the room: they left, were removed, or it ended. Runs once. */
-  onEnded?: () => void;
-}
+import type { RoomConfig } from './roomConfig';
+import { presetOf, startOptions, useMergedConfig, useServer } from './roomStart';
+import type { RoomStartOptions } from './roomStart';
 
 type Owned =
   | 'credentials' | 'config' | 'returnUI' | 'renderUIExternally' | 'noUIPreJoinOptions' | 'onPreJoinError' | 'onRoomEnded'
@@ -48,55 +19,6 @@ type Owned =
 export type MediasfuRoomOptions = RoomStartOptions & Omit<ModernMediasfuGenericOptions, Owned>;
 
 const START_NAMES = ['preset', 'room', 'name', 'server', 'credentials', 'newRoom', 'config', 'onError', 'onEnded'] as const;
-
-const presetOf = (preset: RoomPreset | undefined) => {
-  if (preset && !ROOM_PRESETS[preset]) {
-    hintOnce(`preset:${preset}`, `There is no preset \`${preset}\`. Choose one of: ${Object.keys(ROOM_PRESETS).join(', ')}.`);
-  }
-  return ROOM_PRESETS[preset ?? 'meeting'] ?? ROOM_PRESETS.meeting;
-};
-
-const startOptions = ({ preset, room, name, newRoom }: RoomStartOptions): CreateMediaSFURoomOptions | JoinMediaSFURoomOptions =>
-  room
-    ? { action: 'join', meetingID: room, userName: name ?? '' }
-    : {
-      action: 'create',
-      userName: name ?? '',
-      duration: newRoom?.duration ?? 60,
-      capacity: newRoom?.capacity ?? 10,
-      eventType: presetOf(preset).eventType,
-    };
-
-/** The preset's hidden buttons and yours, together. The same object while nothing changes. */
-const useMergedConfig = (preset: RoomPreset | undefined, config: RoomConfig | undefined): RoomConfig => {
-  const text = JSON.stringify(config ?? {});
-  return useMemo(() => {
-    const own = JSON.parse(text) as RoomConfig;
-    const hide = [...new Set<RoomPart>([...presetOf(preset).hide, ...(own.hide ?? [])])];
-    return { ...own, hide };
-  }, [preset, text]);
-};
-
-const useServer = (server: RoomServer | undefined, credentials: RoomStartOptions['credentials']) => {
-  const latest = useRef(server);
-  latest.current = server;
-  const url = typeof server === 'string' ? server : server?.url;
-  useEffect(() => {
-    if (!url && !credentials) {
-      hintOnce('room-server', 'A room needs `server` (your two routes, which hold the key) or, on your own computer, `credentials`: '
-        + 'https://mediasfu.com/docs/usage/secure-backend-proxy/');
-    }
-  }, []);
-  return useMemo(() => {
-    if (!url) return {};
-    // Read at the time of the request, so a new sign-in token counts without a new room.
-    const functions = () => roomServerFunctions(latest.current ?? url);
-    return {
-      createMediaSFURoom: ((options) => functions().createMediaSFURoom(options)) as ModernMediasfuGenericOptions['createMediaSFURoom'],
-      joinMediaSFURoom: ((options) => functions().joinMediaSFURoom(options)) as ModernMediasfuGenericOptions['joinMediaSFURoom'],
-    };
-  }, [url]);
-};
 
 const Panel: React.FC<{
   config: RoomConfig;
@@ -293,96 +215,5 @@ export const MediasfuRoom: React.FC<MediasfuRoomOptions> = (props) => {
     />
   );
 };
-
-/** One person, for your own screens. */
-export interface RoomPerson extends ParticipantMediaState {
-  /** The camera picture, or `null` while it is off. Give it to a `<video>` as `srcObject`. */
-  video: MediaStream | null;
-}
-
-export interface MediasfuRoomState extends MediasfuHeadless {
-  /** Put this anywhere in your screen, once. It is the connection and everybody's sound; it shows nothing. */
-  engine: React.ReactElement;
-  /** Everybody in the room, yourself included. */
-  people: RoomPerson[];
-  /** Why the room could not be created or joined, or `null`. */
-  error: PreJoinError | null;
-  /** True once this person is out of the room. */
-  ended: boolean;
-  /** After an error or after leaving: try again. */
-  retry: () => void;
-}
-
-export type UseMediasfuRoomOptions = RoomStartOptions & { name: string };
-
-/**
- * The same room for your own screens: no screen of ours, and nothing to connect.
- *
- * @example
- * ```tsx
- * const room = useMediasfuRoom({ room: 'p12345678', name: 'ava', server: '/api/mediasfu' });
- *
- * return (
- *   <>
- *     {room.engine}
- *     {room.people.map((person) => <Tile key={person.name} person={person} />)}
- *     <button onClick={room.controls.toggleMic}>{room.micOn ? 'Mute' : 'Unmute'}</button>
- *     {room.error && <p>{room.error.message}</p>}
- *   </>
- * );
- * ```
- */
-export function useMediasfuRoom(options: UseMediasfuRoomOptions): MediasfuRoomState {
-  const { preset, server, credentials, config, onError, onEnded } = options;
-  const headless = useMediasfuHeadless();
-  const [error, setError] = useState<PreJoinError | null>(null);
-  const [ended, setEnded] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const merged = useMergedConfig(preset, config);
-  const functions = useServer(server, credentials);
-  const start = useRef(startOptions(options));
-
-  const retry = useCallback(() => {
-    setError(null);
-    setEnded(false);
-    setAttempt((count) => count + 1);
-  }, []);
-
-  start.current = startOptions(options);
-
-  const engine = (
-    <div aria-hidden="true" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none' }}>
-      <ModernMediasfuGeneric
-        key={attempt}
-        {...functions}
-        credentials={credentials}
-        config={merged}
-        returnUI={false}
-        noUIPreJoinOptions={start.current}
-        sourceParameters={headless.sourceParameters}
-        updateSourceParameters={headless.updateSourceParameters}
-        onMediaChanged={headless.onMediaChanged}
-        onPreJoinError={(problem) => {
-          setError(problem);
-          onError?.(problem);
-        }}
-        onRoomEnded={() => {
-          setEnded(true);
-          onEnded?.();
-        }}
-      />
-      <AudioGrid componentsToRender={headless.audioComponents} />
-    </div>
-  );
-
-  const people = headless.participants.map((person) => ({
-    ...person,
-    video: person.isSelf
-      ? headless.localVideo
-      : headless.remoteVideos.find((video) => video.producerId === person.videoProducerId || video.name === person.name)?.stream ?? null,
-  }));
-
-  return { ...headless, engine, people, error, ended, retry };
-}
 
 export default MediasfuRoom;

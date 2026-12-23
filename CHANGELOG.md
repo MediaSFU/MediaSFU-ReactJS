@@ -2,6 +2,9 @@
 
 - **A room in one line.** `<MediasfuRoom room="p12345678" name="ava" server="/api/mediasfu" />` joins at once, shows what is happening before and after the call, and keeps your key on your server. Leave out `room` to create one, leave out `name` for the form. `preset` picks a call, meeting, webinar, broadcast or audio room.
 - **`config` for the usual changes:** your logo, two colors, the buttons to hide, light or dark, and whether the microphone and camera start on. It works on `MediasfuRoom` and on `ModernMediasfuGeneric`. Without it, nothing looks different.
+- **Less to download, with the same code.** A page with the ready room starts with about 298 KB instead of 362 (compressed, React included): menu, chat, recording and the other windows load when someone opens them. Your own screens on `useMediasfuHeadless` need 79 KB, and a single function like `joinRoomOnMediaSFU` 3 KB instead of 141.
+- **Styles that stay in the room.** `import 'mediasfu-reactjs/room.css'` has 7 KB instead of 34 and leaves the buttons, links and headings of your page alone. `dist/main.css` stays as it is.
+- **Two more doors, if you like clear imports:** `mediasfu-reactjs/headless` and `mediasfu-reactjs/methods`.
 - **`useMediasfuRoom` for your own screens:** the people, their video, the controls and the error in one hook, with nothing to connect.
 - **A failed join is reported as one.** When the media server could not be reached, `onPreJoinError` now runs, and `onRoomEnded` no longer does.
 - **The Create / Join form stays usable after a refused key.** With a missing or placeholder key the whole form stayed locked until the page was reloaded.

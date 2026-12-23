@@ -316,7 +316,7 @@ const ModernTooltipComponent: React.FC<ModernTooltipOptions> = ({
   }
 
   const tooltipContent = (
-    <div style={tooltipContainerStyle}>
+    <div style={tooltipContainerStyle} data-mediasfu="">
       {message}
       <div style={arrowStyles} />
     </div>

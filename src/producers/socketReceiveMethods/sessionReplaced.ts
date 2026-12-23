@@ -74,6 +74,7 @@ export const sessionReplaced = async ({ data, showAlert, useThisOne }: SessionRe
 
   const overlay = document.createElement("div");
   overlay.id = BANNER_ID;
+  overlay.setAttribute("data-mediasfu", "");
   overlay.setAttribute("role", "alertdialog");
   overlay.setAttribute("aria-live", "assertive");
   overlay.setAttribute("aria-label", SESSION_REPLACED_MESSAGE);

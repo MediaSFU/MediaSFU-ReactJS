@@ -4,6 +4,7 @@ import { getRoomReadiness } from '../../methods/utils/headless/getRoomReadiness'
 import type { HeadlessParameters } from '../../methods/utils/headless/headlessTypes';
 import { reportPreJoinError } from '../../methods/utils/developerHints';
 import { MediasfuColors } from '../core/theme/MediasfuColors';
+import { laterPart } from '../core/laterPart';
 import { hintMisspeltOptions, ROOM_OPTION_NAMES } from "../../methods/utils/developerHints";
 import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
@@ -48,7 +49,6 @@ import {
   faStop,
   faHandsAslInterpreting,
 } from "@fortawesome/free-solid-svg-icons";
-import { ModernSignAssistPanel } from "../sign_assist_components/ModernSignAssistPanel";
 import { ModernPersonalSignAssistPanel, ModernPersonalSignAvatarTile, usePersonalSignAssist } from "../sign_assist_components/ModernPersonalSignAssist";
 import type { GetPersonalSignAssistType, RequestPersonalSignAssistType } from "../../methods/utils/personalSignAssistOnMediaSFU";
 import type { SignAssistUiOptions } from "../sign_assist_components/signAssistOptions";
@@ -79,11 +79,7 @@ import MainScreenComponent from "../../components/displayComponents/MainScreenCo
 import MainGridComponent from "../../components/displayComponents/MainGridComponent";
 import SubAspectComponent from "../../components/displayComponents/SubAspectComponent";
 import MainContainerComponent from "../../components/displayComponents/MainContainerComponent";
-import { ModernShareEventModal } from "../miscComponents/ModernShareEventModal";
 import { WelcomePageOptions } from "../../components/miscComponents/WelcomePage";
-import Whiteboard from "../../components/whiteboardComponents/Whiteboard";
-import Screenboard from "../../components/screenboardComponents/Screenboard";
-import ScreenboardModal from "../../components/screenboardComponents/ScreenboardModal";
 
 // Classic components - kept for AudioGrid (no modern version) and MiniAudio
 import AudioGrid from "../../components/displayComponents/AudioGrid";
@@ -96,27 +92,7 @@ import { ConfirmExitModalOptions } from "../../components/exitComponents/Confirm
 // These are imported for direct use in withOverride calls, making Modern the default
 import { ModernLoadingModal } from "../display_components/ModernLoadingModal";
 import { ModernAlertComponent } from "../display_components/ModernAlertComponent";
-import { ModernMenuModal } from "../menu_components/ModernMenuModal";
-import { ModernRecordingModal } from "../recording_components/ModernRecordingModal";
-import { ModernRequestsModal } from "../requests_components/ModernRequestsModal";
-import { ModernWaitingModal } from "../waiting_components/ModernWaitingModal";
-import { ModernDisplaySettingsModal } from "../display_settings_components/ModernDisplaySettingsModal";
-import { ModernEventSettingsModal } from "../event_settings_components/ModernEventSettingsModal";
-import { ModernCoHostModal } from "../co_host_components/ModernCoHostModal";
-import { ModernParticipantsModal } from "../participants_components/ModernParticipantsModal";
-import { ModernMessagesModal } from "../message_components/ModernMessagesModal";
-import { ModernMediaSettingsModal } from "../media_settings_components/ModernMediaSettingsModal";
-import { ModernConfirmExitModal } from "../exit_components/ModernConfirmExitModal";
-import { ModernConfirmHereModal } from "../misc_components/ModernConfirmHereModal";
-import { ModernWelcomePage } from "../misc_components/ModernWelcomePage";
 import { ModernPreJoinPage } from "../misc_components/ModernPreJoinPage";
-import { ModernPollModal } from "../polls_components/ModernPollModal";
-import { ModernBackgroundModal } from "../background_components/ModernBackgroundModal";
-import { ModernBreakoutRoomsModal } from "../breakout_components/ModernBreakoutRoomsModal";
-import { ModernConfigureWhiteboardModal } from "../whiteboard_components/ModernConfigureWhiteboardModal";
-import { ModernPermissionsModal } from "../permissions_components/ModernPermissionsModal";
-import { ModernPanelistsModal } from "../panelists_components/ModernPanelistsModal";
-import { TranslationSettingsModal } from "../translation_components/TranslationSettingsModal";
 import { ModernPagination } from "../display_components/ModernPagination";
 import { ModernFlexibleGrid } from "../display_components/ModernFlexibleGrid";
 import { ModernFlexibleVideo } from "../display_components/ModernFlexibleVideo";
@@ -392,6 +368,33 @@ import {
   CustomComponentType,
   MediasfuUICustomOverrides,
 } from "../../@types/types";
+
+// The room's windows. Each loads when someone opens it, so a page with a room starts with less to download.
+const ModernShareEventModal = laterPart(() => import("../miscComponents/ModernShareEventModal").then((part) => part.ModernShareEventModal));
+const ModernMenuModal = laterPart(() => import("../menu_components/ModernMenuModal").then((part) => part.ModernMenuModal));
+const ModernRecordingModal = laterPart(() => import("../recording_components/ModernRecordingModal").then((part) => part.ModernRecordingModal));
+const ModernRequestsModal = laterPart(() => import("../requests_components/ModernRequestsModal").then((part) => part.ModernRequestsModal));
+const ModernWaitingModal = laterPart(() => import("../waiting_components/ModernWaitingModal").then((part) => part.ModernWaitingModal));
+const ModernDisplaySettingsModal = laterPart(() => import("../display_settings_components/ModernDisplaySettingsModal").then((part) => part.ModernDisplaySettingsModal));
+const ModernEventSettingsModal = laterPart(() => import("../event_settings_components/ModernEventSettingsModal").then((part) => part.ModernEventSettingsModal));
+const ModernCoHostModal = laterPart(() => import("../co_host_components/ModernCoHostModal").then((part) => part.ModernCoHostModal));
+const ModernParticipantsModal = laterPart(() => import("../participants_components/ModernParticipantsModal").then((part) => part.ModernParticipantsModal));
+const ModernMessagesModal = laterPart(() => import("../message_components/ModernMessagesModal").then((part) => part.ModernMessagesModal));
+const ModernMediaSettingsModal = laterPart(() => import("../media_settings_components/ModernMediaSettingsModal").then((part) => part.ModernMediaSettingsModal));
+const ModernConfirmExitModal = laterPart(() => import("../exit_components/ModernConfirmExitModal").then((part) => part.ModernConfirmExitModal), (props) => props.isConfirmExitModalVisible);
+const ModernConfirmHereModal = laterPart(() => import("../misc_components/ModernConfirmHereModal").then((part) => part.ModernConfirmHereModal), (props) => props.isConfirmHereModalVisible);
+const ModernWelcomePage = laterPart(() => import("../misc_components/ModernWelcomePage").then((part) => part.ModernWelcomePage));
+const ModernPollModal = laterPart(() => import("../polls_components/ModernPollModal").then((part) => part.ModernPollModal));
+const ModernBackgroundModal = laterPart(() => import("../background_components/ModernBackgroundModal").then((part) => part.ModernBackgroundModal));
+const ModernBreakoutRoomsModal = laterPart(() => import("../breakout_components/ModernBreakoutRoomsModal").then((part) => part.ModernBreakoutRoomsModal));
+const ModernConfigureWhiteboardModal = laterPart(() => import("../whiteboard_components/ModernConfigureWhiteboardModal").then((part) => part.ModernConfigureWhiteboardModal));
+const ModernPermissionsModal = laterPart(() => import("../permissions_components/ModernPermissionsModal").then((part) => part.ModernPermissionsModal));
+const ModernPanelistsModal = laterPart(() => import("../panelists_components/ModernPanelistsModal").then((part) => part.ModernPanelistsModal));
+const TranslationSettingsModal = laterPart(() => import("../translation_components/TranslationSettingsModal").then((part) => part.TranslationSettingsModal));
+const ModernSignAssistPanel = laterPart(() => import("../sign_assist_components/ModernSignAssistPanel").then((part) => part.ModernSignAssistPanel));
+const Whiteboard = laterPart(() => import("../../components/whiteboardComponents/Whiteboard").then((part) => part.default));
+const Screenboard = laterPart(() => import("../../components/screenboardComponents/Screenboard").then((part) => part.default));
+const ScreenboardModal = laterPart(() => import("../../components/screenboardComponents/ScreenboardModal").then((part) => part.default), (props) => props.isVisible);
 
 export type ModernMediasfuGenericOptions = {
   /** Logo, colors, hidden buttons, theme, and what is on at the start: `{ hide: ['record'], colors: { accent: '#0f766e' } }`. */
@@ -1011,6 +1014,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   //validated is true if the user has entered the correct details and checked from the server
   const [validated, setValidated] = useState<boolean>(useLocalUIMode); // Validated state as boolean
   const wasInRoom = useRef(false);
+  // Its hidden video parts must stay in the page once a background can be used: from joining, or from opening the window.
+  const backgroundNeeded = useRef(false);
   const onRoomEndedRef = useRef(onRoomEnded);
   onRoomEndedRef.current = onRoomEnded;
   useEffect(() => {
@@ -5149,6 +5154,17 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     };
   }, [validated]);
 
+  // Once in the room, fetch the windows people open most, so that they open at once.
+  useEffect(() => {
+    if (!validated || !hasStandardUI) return undefined;
+    const timer = setTimeout(() => {
+      [ModernConfirmExitModal, ModernMenuModal, ModernParticipantsModal, ModernMessagesModal].forEach((part) => {
+        part.preload().catch(() => undefined);
+      });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [validated, hasStandardUI]);
+
   const recordButton = [
     {
       part: 'record',
@@ -8774,6 +8790,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   }, [activeSidebarContent, sidebarNavigationStack.length, isDarkMode, sidebarNavigateBack, closeSidebar]);
 
   function renderModernMediasfuUI(forceVisible = false): React.ReactElement {
+    if (validated || isBackgroundModalVisible) backgroundNeeded.current = true;
     const renderSurface = returnUI || forceVisible;
     const usesFixedControlStrip =
       eventType.current == "webinar" || eventType.current == "conference";
@@ -9279,17 +9296,19 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
           {/* Background modal - always mounted as floating overlay (like classic approach) */}
           {/* This ensures segmentation DOM nodes persist and auto-apply from streamSuccessVideo works */}
-          <BackgroundModalComponent
-            isDarkMode={isDarkMode}
-            backgroundColor={themedSurfaceColor}
-            isVisible={isBackgroundModalVisible}
-            onClose={() => setIsBackgroundModalVisible(false)}
-            parameters={{
-              ...getAllParams(),
-              ...mediaSFUFunctions(),
-              selfieSegmentation: selfieSegmentation.current,
-            }}
-          />
+          {backgroundNeeded.current && (
+            <BackgroundModalComponent
+              isDarkMode={isDarkMode}
+              backgroundColor={themedSurfaceColor}
+              isVisible={isBackgroundModalVisible}
+              onClose={() => setIsBackgroundModalVisible(false)}
+              parameters={{
+                ...getAllParams(),
+                ...mediaSFUFunctions(),
+                selfieSegmentation: selfieSegmentation.current,
+              }}
+            />
+          )}
 
           {/* Alert - always render, positioned based on context */}
           <AlertComponentOverride

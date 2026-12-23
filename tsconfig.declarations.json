@@ -4,7 +4,11 @@
     "rootDir": "./src",
     "incremental": false
   },
-  "include": ["src/main.tsx"],
+  "include": [
+    "src/main.tsx",
+    "src/headless.ts",
+    "src/methods.ts"
+  ],
   "exclude": [
     "node_modules",
     "build",

@@ -287,6 +287,7 @@ export const promptScreenAudioChoice = (options: PromptScreenAudioChoiceOptions 
     }
     const host = document.createElement("div");
     host.setAttribute("data-screen-audio-prompt-root", "true");
+    host.setAttribute("data-mediasfu", "");
     document.body.appendChild(host);
     const root = createRoot(host);
     let settled = false;

@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const path = require('path');
+const webpack = require('webpack');
 const ForkTsCheckerWebpackPlugin = require('fork-ts-checker-webpack-plugin');
 
 module.exports = {
@@ -36,6 +37,9 @@ module.exports = {
     ],
   },
   plugins: [
+    // One file, whatever the room loads later: people use it from a script tag and with require(). Apps with a build tool get
+    // dist/esm, where the windows are files of their own.
+    new webpack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }),
     new MiniCssExtractPlugin({ filename: 'main.css' }),
     new ForkTsCheckerWebpackPlugin({
       async: false,

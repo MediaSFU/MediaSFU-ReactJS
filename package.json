@@ -7,15 +7,28 @@
     "registry": "https://registry.npmjs.org/"
   },
   "main": "dist/main.js",
-  "module": "dist/main.mjs",
+  "module": "dist/esm/main.js",
   "types": "dist/types/main.d.ts",
   "exports": {
     ".": {
       "types": "./dist/types/main.d.ts",
-      "import": "./dist/main.mjs",
+      "import": "./dist/esm/main.js",
       "require": "./dist/main.js",
-      "default": "./dist/main.mjs"
+      "default": "./dist/esm/main.js"
     },
+    "./headless": {
+      "types": "./dist/types/headless.d.ts",
+      "import": "./dist/esm/headless.js",
+      "require": "./dist/main.js",
+      "default": "./dist/esm/headless.js"
+    },
+    "./methods": {
+      "types": "./dist/types/methods.d.ts",
+      "import": "./dist/esm/methods.js",
+      "require": "./dist/main.js",
+      "default": "./dist/esm/methods.js"
+    },
+    "./room.css": "./dist/room.css",
     "./dist/main.css": "./dist/main.css",
     "./package.json": "./package.json"
   },
@@ -23,7 +36,9 @@
     "**/*.css",
     "./src/utils/injectCriticalStyles.ts",
     "./dist/main.js",
-    "./dist/main.mjs"
+    "./dist/main.mjs",
+    "./dist/esm/main.js",
+    "./dist/esm/utils/injectCriticalStyles.js"
   ],
   "author": "MediaSFU",
   "license": "MIT",
@@ -147,7 +162,9 @@
     "url-loader": "^4.1.1",
     "web-vitals": "^2.1.4",
     "webpack": "^5.90.3",
-    "webpack-cli": "^5.1.4"
+    "webpack-cli": "^5.1.4",
+    "postcss": "^8.4.49",
+    "postcss-selector-parser": "^6.1.2"
   },
   "overrides": {
     "typescript": "$typescript",
@@ -166,7 +183,7 @@
     "build-storybook": "npm run generate-storybook-stories && storybook build",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
-    "buildnpm": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && webpack --config webpack.config.js --mode production && webpack --config webpack.esm.config.js --mode production && tsc --emitDeclarationOnly -p tsconfig.declarations.json",
+    "buildnpm": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\" && webpack --config webpack.config.js --mode production && webpack --config webpack.esm.config.js --mode production && tsc --emitDeclarationOnly -p tsconfig.declarations.json && tsc -p tsconfig.modules.json && node scripts/build-modules.cjs && node scripts/build-room-css.cjs",
     "check:embedded-container": "node scripts/check-embedded-container-contract.mjs",
     "check:public-sync": "node scripts/check-public-sync.mjs",
     "check:custom-ui-docs": "node scripts/check-custom-ui-docs.mjs",
@@ -175,7 +192,7 @@
     "lint": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\"",
     "lint:fix": "eslint \"src/**/*.{js,jsx,ts,tsx}\" --ignore-pattern \"src/stories/generated/**\" --ignore-pattern \"src/stories/generated-support/**\" --fix",
     "build-docs": "typedoc",
-    "prepack": "node tests/readmeSignLanguage.test.cjs && npm run buildnpm && npm run test:screen-share-package && node tests/backgroundBlurPackage.test.cjs"
+    "prepack": "node tests/readmeSignLanguage.test.cjs && npm run buildnpm && npm run test:screen-share-package && node tests/backgroundBlurPackage.test.cjs && node tests/packageParts.test.cjs"
   },
   "eslintConfig": {
     "extends": [
@@ -194,5 +211,15 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "typesVersions": {
+    "*": {
+      "headless": [
+        "dist/types/headless.d.ts"
+      ],
+      "methods": [
+        "dist/types/methods.d.ts"
+      ]
+    }
   }
 }

@@ -340,7 +340,7 @@ export const ModernPersonalSignAvatarTile: React.FC<PersonalSignAvatarTileProps>
 
   const tile = (
     <div
-      role="region" aria-label={l.personalTileTitle} data-testid="personal-sign-avatar-tile" data-sign-avatar-avoid=""
+      role="region" aria-label={l.personalTileTitle} data-testid="personal-sign-avatar-tile" data-sign-avatar-avoid="" data-mediasfu=""
       className={ui.className('personalTile')}
       style={ui.style('personalTile', {
         position: 'fixed', left: 16, bottom: 88, width: 240, zIndex: 9998, borderRadius: t.radius, overflow: 'hidden',

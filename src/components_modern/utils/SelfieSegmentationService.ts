@@ -6,7 +6,8 @@
  * "memory access out of bounds" errors that occur when multiple instances are created.
  */
 
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import { loadSelfieSegmentation } from "../../methods/utils/loadSelfieSegmentation";
 
 class SelfieSegmentationService {
   private static instance: SelfieSegmentationService;
@@ -63,7 +64,8 @@ class SelfieSegmentationService {
       console.log("SelfieSegmentationService: Initializing model...");
       const startTime = Date.now();
 
-      const segmentation = new SelfieSegmentation({
+      const SelfieSegmentationClass = await loadSelfieSegmentation();
+      const segmentation = new SelfieSegmentationClass({
         locateFile: (file) =>
           `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
       });

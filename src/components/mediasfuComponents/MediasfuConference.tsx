@@ -267,7 +267,7 @@ import {
   RtpCapabilities,
   Transport,
 } from "mediasoup-client/lib/types";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
 import { createResponseJoinRoom } from "../../methods/utils/createResponseJoinRoom";
 
 export type MediasfuConferenceOptions = {
@@ -4770,9 +4770,10 @@ const MediasfuConference: React.FC<MediasfuConferenceOptions> = ({
 
         socketDefault.on(
           "meetingTimeRemaining",
-          async ({ timeRemaining }: { timeRemaining: number }) => {
+          async ({ timeRemaining, reason }: { timeRemaining: number; reason?: string }) => {
             await meetingTimeRemaining({
               timeRemaining,
+              reason,
               showAlert,
               eventType: eventType.current,
             });

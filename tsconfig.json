@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2020",
+    "module": "es2020", // keeps import() as it is, for libraries loaded only when used
     "lib": ["dom", "dom.iterable", "ES2020"],
     "allowJs": false, // Allows JavaScript files to be compiled
     "skipLibCheck": true,

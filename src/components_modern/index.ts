@@ -104,6 +104,9 @@ export * from './misc_components';
 // Export mediasfu main components
 export * from './mediasfu_components';
 
+// Sign language assistant: create switch, refusal notice, room panel
+export * from './sign_assist_components';
+
 // Export animation keyframes CSS injection utility
 export { injectModernAnimations } from './utils/injectAnimations';
 

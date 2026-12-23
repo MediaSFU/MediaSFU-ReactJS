@@ -10,8 +10,17 @@
  * - 'always': the transport is created with the relay already allowed (ICE uses it only when direct paths fail).
  * - 'fallback': the transport starts direct; if it is still not connected `iceRelayAfterMs` after ICE starts, ICE is
  *   restarted once with the relay allowed (fresh credentials come with the restart answer).
+ *   Where ICE servers cannot be changed on a live transport (Firefox, React Native), 'fallback' allows the relay up
+ *   front instead, as 'always' does. ICE still prefers direct pairs, so the relay carries media only when they fail.
  * If that still does not connect, the user is told their network is blocking the call instead of a silent call.
  * Every relay restart is reported to the server (`transport-ice-report`) so relay use can be counted.
+ *
+ * Firefox: mediasoup-client's Firefox handlers always throw from updateIceServers ("Firefox does not implement
+ * pc.setConfiguration()"), even though the browser's RTCPeerConnection has both configuration methods.
+ * React Native: react-native-webrtc (124) has setConfiguration but no getConfiguration, which mediasoup-client's
+ * updateIceServers needs.
+ * On both, the relay restart is never asked of the server (a direct path that is still coming up is not cut); the
+ * relay offered with the transport goes into the RTCPeerConnection constructor instead.
  */
 
 export interface IceRelayOffer {
@@ -30,16 +39,59 @@ export interface RelayFallbackOptions {
 const validServers = (offer?: IceRelayOffer | null): RTCIceServer[] | null =>
   Array.isArray(offer?.iceServers) && offer!.iceServers!.length ? offer!.iceServers! : null;
 
-/** Transport options for device.createSendTransport / createRecvTransport. Only 'always' adds the relay up front. */
-export function transportOptionsWithRelay<T extends object>(params: T, offer?: IceRelayOffer | null): T & { iceServers?: RTCIceServer[] } {
+/** A mediasoup-client handler name, or something that carries one: a Device (handlerName) or a Transport (handler.name). */
+export type RelayPlatform = string | { handlerName?: string; handler?: { name?: string } } | null | undefined;
+
+const handlerNameOf = (platform: RelayPlatform): string => {
+  if (typeof platform === 'string') return platform;
+  try {
+    const value: any = platform as any;
+    return String(value?.handlerName || value?.handler?.name || '');
+  } catch (_) {
+    return '';
+  }
+};
+
+/**
+ * Whether this platform cannot change ICE servers on a live transport, so a relay must be in place at creation:
+ * mediasoup-client's Firefox handlers (updateIceServers always throws) and React Native (no getConfiguration).
+ * An unknown handler counts as React Native only when the runtime says so.
+ */
+export function relayNeedsUpFront(platform?: RelayPlatform): boolean {
+  const name = handlerNameOf(platform);
+  if (name) return /^(firefox|reactnative)/i.test(name);
+  return (globalThis as any).navigator?.product === 'ReactNative';
+}
+
+/**
+ * Transport options for device.createSendTransport / createRecvTransport. 'always' adds the relay up front; so does
+ * 'fallback' on a platform that cannot add it later (pass the Device, or its handlerName).
+ */
+export function transportOptionsWithRelay<T extends object>(params: T, offer?: IceRelayOffer | null, platform?: RelayPlatform): T & { iceServers?: RTCIceServer[] } {
   const iceServers = validServers(offer);
-  return offer?.iceRelayMode === 'always' && iceServers ? { ...params, iceServers } : { ...params };
+  const upFront = offer?.iceRelayMode === 'always' || (offer?.iceRelayMode === 'fallback' && relayNeedsUpFront(platform));
+  return upFront && iceServers ? { ...params, iceServers } : { ...params };
 }
 
 const ack = (socket: any, event: string, payload: any, timeoutMs: number) => new Promise<any>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
   socket.emit(event, payload, (response: any) => { clearTimeout(timer); resolve(response); });
 });
+
+/**
+ * Whether ICE servers can be changed on this transport's peer connection. mediasoup-client's Firefox handlers always
+ * throw from updateIceServers; elsewhere it reads pc.getConfiguration() before pc.setConfiguration(), and
+ * react-native-webrtc does not implement getConfiguration.
+ */
+export function canUpdateIceServers(transport: any): boolean {
+  if (typeof transport?.updateIceServers !== 'function' || typeof transport?.restartIce !== 'function') return false;
+  if (/^(firefox|reactnative)/i.test(handlerNameOf(transport))) return false;
+  let pc: any;
+  try { pc = transport.handler?._pc; } catch (_) { pc = undefined; }
+  if (pc) return typeof pc.getConfiguration === 'function' && typeof pc.setConfiguration === 'function';
+  const Ctor = (globalThis as any).RTCPeerConnection;
+  return !Ctor || typeof Ctor.prototype?.getConfiguration === 'function';
+}
 
 /** Which candidate the connected transport uses: host, srflx, prflx or relay (and over what). */
 export async function selectedCandidate(transport: any): Promise<{ candidateType: string; protocol: string; relayProtocol: string }> {
@@ -74,6 +126,8 @@ export function attachRelayFallback(transport: any, socket: any, offer: IceRelay
   let startedAt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempted = false;
+  // 'fallback' on a platform that cannot add the relay later: the transport was created with it (transportOptionsWithRelay).
+  const relayUpFront = offer?.iceRelayMode === 'fallback' && !!validServers(offer) && relayNeedsUpFront(transport);
 
   const current = () => !disposed && !transport.closed && socket?.connected !== false && socket?.id === socketId;
   const report = (phase: string, extra: Record<string, unknown> = {}) => {
@@ -84,6 +138,12 @@ export function attachRelayFallback(transport: any, socket: any, offer: IceRelay
     report('blocked');
     try { options.onBlocked?.(); } catch (_) {}
     dispose();
+  };
+  // With the relay allowed up front, count the connections that use it (direct ones are not reported).
+  const reportIfRelay = async () => {
+    if (!relayUpFront) return;
+    const candidate = await selectedCandidate(transport);
+    if (candidate.candidateType === 'relay' && !transport.closed && socket?.id === socketId) report('connected', candidate);
   };
   const waitConnected = (ms: number) => new Promise<boolean>((resolve) => {
     if (transport.connectionState === 'connected') return resolve(true);
@@ -97,10 +157,16 @@ export function attachRelayFallback(transport: any, socket: any, offer: IceRelay
     timer = undefined;
     if (!current() || attempted || transport.connectionState === 'connected') return;
     attempted = true;
-    const offered = validServers(offer);
+    const offered = canUpdateIceServers(transport) ? validServers(offer) : null;
     if (!offered) {
-      // No relay on this server: give ICE a little longer, then say so instead of staying silent.
-      if (!(await waitConnected(connectWaitMs)) && current()) { report('unavailable'); blocked(); }
+      // No relay on this server, or this platform cannot add it now (it was allowed up front if offered): give ICE a
+      // little longer, then say so instead of staying silent.
+      if (await waitConnected(connectWaitMs)) {
+        if (current()) { await reportIfRelay(); dispose(); }
+      } else if (current()) {
+        if (!relayUpFront) report('unavailable');
+        blocked();
+      }
       return;
     }
     let answer: any = null;
@@ -132,7 +198,7 @@ export function attachRelayFallback(transport: any, socket: any, offer: IceRelay
   };
   const changed = (state: string) => {
     if (state === 'connecting' || state === 'checking') start();
-    else if (state === 'connected' && !attempted) dispose();
+    else if (state === 'connected' && !attempted) { void reportIfRelay(); dispose(); }
     else if (state === 'closed') dispose();
   };
   const onConnect = () => start();

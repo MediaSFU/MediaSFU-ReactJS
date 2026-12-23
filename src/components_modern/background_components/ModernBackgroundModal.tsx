@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, FC } from "react";
 import { faTimes } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
 import { selfieSegmentationService } from "../utils/SelfieSegmentationService";
 import {
   ConnectSendTransportVideoType,
@@ -963,6 +963,9 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     if (isVisible && autoClickBackground) void handleAutoClickBackground();
   }, [isVisible, autoClickBackground]);
 
+  const isVisibleRef = useRef(isVisible);
+  isVisibleRef.current = isVisible;
+
   const clonedStream = useRef<MediaStream | null>(null);
   const clonedTrack = useRef<MediaStreamTrack | null>(null);
 
@@ -1392,7 +1395,23 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
     videoPreviewRef.current?.classList.remove("d-none");
     backgroundCanvasRef.current?.classList.add("d-none");
 
-    const doSegmentation = !!selectedImage;
+    let doSegmentation = !!selectedImage;
+    if (doSegmentation && !selfieSegmentation) {
+      await preloadModel().catch(() => console.log("Error preloading model:"));
+      // Closed while it loaded: do not turn a camera on behind a closed screen.
+      if (!isVisibleRef.current && !videoAlreadyOn) {
+        hideLoading();
+        return;
+      }
+      if (!selfieSegmentation) {
+        // Without the model there is no picture to send: keep the camera on, with no background.
+        doSegmentation = false;
+        showAlert?.({
+          message: "The background could not load. Your camera will show without it.",
+          type: "danger",
+        });
+      }
+    }
     pauseSegmentation = false;
     updatePauseSegmentation(false);
     await selfieSegmentationPreview(doSegmentation);
@@ -1516,10 +1535,6 @@ const ModernBackgroundModal: React.FC<ModernBackgroundModalOptions> = ({
         console.log("Error applying background:", error);
       }
     };
-
-    if (!selfieSegmentation) {
-      await preloadModel().catch(() => console.log("Error preloading model: "));
-    }
 
     try {
       selfieSegmentation!.onResults(onResults);

@@ -110,6 +110,14 @@ export interface PreJoinPageOptions {
   noUIPreJoinOptions?: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions;
   createMediaSFURoom?: CreateRoomOnMediaSFUType;
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
+  /** Modern screens: show the sign language assistant switch when creating on MediaSFU Cloud. */
+  enableSignAssist?: boolean;
+  /** Modern screens: where a sign credit refusal links to. `null` hides the link. */
+  signCreditPurchaseUrl?: string | null;
+  /** Modern screens: what the sign assist switch and refusal show (labels, theme, money). */
+  signAssistOptions?: import('../../components_modern/sign_assist_components/signAssistOptions').SignAssistUiOptions;
+  /** Modern screens: replaced sign assist parts (from `uiOverrides`). */
+  signAssistOverrides?: import('../../components_modern/sign_assist_components/ModernSignAssistPanel').SignAssistOverrides;
   containerProps?: React.HTMLAttributes<HTMLDivElement>;
   logoContainerProps?: React.HTMLAttributes<HTMLDivElement>;
   logoImageProps?: React.ImgHTMLAttributes<HTMLImageElement>;

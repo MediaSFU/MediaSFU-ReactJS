@@ -8,12 +8,17 @@ module.exports = {
   ...base,
   // UMD externals carry commonjs/amd/root mappings that are not valid for an
   // outputModule build. Emit standard ESM imports for the same peer modules.
-  externals: Object.keys(base.externals),
+  externals: [
+    // Loaded with import() when a background is used: emit that import() as it is.
+    { '@mediapipe/selfie_segmentation': 'import @mediapipe/selfie_segmentation' },
+    ...Object.keys(base.externals).filter((name) => name !== '@mediapipe/selfie_segmentation'),
+  ],
   externalsType: 'module',
   output: {
     ...base.output,
     filename: 'main.mjs',
     library: { type: 'module' },
+    environment: { dynamicImport: true },
     clean: false,
   },
   experiments: { ...(base.experiments || {}), outputModule: true },

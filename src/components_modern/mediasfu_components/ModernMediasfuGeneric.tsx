@@ -38,7 +38,23 @@ import {
   faPlay,
   faPause,
   faStop,
+  faHandsAslInterpreting,
 } from "@fortawesome/free-solid-svg-icons";
+import { ModernSignAssistPanel } from "../sign_assist_components/ModernSignAssistPanel";
+import { ModernPersonalSignAssistPanel, ModernPersonalSignAvatarTile, usePersonalSignAssist } from "../sign_assist_components/ModernPersonalSignAssist";
+import type { GetPersonalSignAssistType, RequestPersonalSignAssistType } from "../../methods/utils/personalSignAssistOnMediaSFU";
+import type { SignAssistUiOptions } from "../sign_assist_components/signAssistOptions";
+import { ModernSignAvatarDock, isSignAvatarParticipant, useSignAvatarPresent, useSignAvatarStream } from "../sign_assist_components/ModernSignAvatarDock";
+import type { UpdateSignAssistOutputLanguageType, UpdateSignAssistSignersType } from "../../methods/utils/signAssistOnMediaSFU";
+import {
+  DEFAULT_SIGN_CREDIT_PURCHASE_URL,
+  addSignCaption,
+  isSignAssistCaption,
+  readSignAssistRoom,
+  signCaptionText,
+  type SignAssistCaption,
+} from "../sign_assist_components/signAssistUi";
+import type { SignAssistOnMediaSFUType } from "../../methods/utils/signAssistOnMediaSFU";
 import '../../components/mediasfuComponents/MediasfuCSS.css';
 import { resolveEmbeddedControlFractions } from "./embeddedContainerSizing";
 
@@ -158,7 +174,7 @@ import { streamSuccessAudio } from "../../consumers/streamSuccessAudio";
 import { streamSuccessScreen } from "../../consumers/streamSuccessScreen";
 import { streamSuccessAudioSwitch } from "../../consumers/streamSuccessAudioSwitch";
 import { checkPermission } from "../../consumers/checkPermission";
-import { withFunctionOverride, withOverride } from "../../components/mediasfuComponents/overrideHelpers";
+import { renderWithOverride, withFunctionOverride, withOverride } from "../../components/mediasfuComponents/overrideHelpers";
 
 //mediasfu functions
 import {
@@ -357,7 +373,7 @@ import {
   RtpCapabilities,
   Transport,
 } from "mediasoup-client/lib/types";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
 import { createResponseJoinRoom } from "../../methods/utils/createResponseJoinRoom";
 import { getParticipantMedia as resolveParticipantMedia } from "../../methods/utils/getParticipantMedia";
 import {
@@ -434,6 +450,33 @@ export type ModernMediasfuGenericOptions = {
   canUsePersonalTranslation?: boolean;
   // The MediaSFU username that has translation credits
   personalTranslationUsername?: string;
+  /**
+   * Sign language assistant (MediaSFU Cloud). Shows the assistant switch when creating a room, and a host menu entry
+   * with its state, minutes, charge, captions and Stop. Off by default; the assistant is paid from sign credit.
+   */
+  enableSignAssist?: boolean;
+  /** Where a credit or access refusal sends people to buy sign credit. `null` hides the link (store builds). */
+  signCreditPurchaseUrl?: string | null;
+  /** Override the sign assist status read (default `getSignAssistOnMediaSFU`). */
+  getSignAssistStatus?: SignAssistOnMediaSFUType;
+  /** Override the sign assist stop (default `stopSignAssistOnMediaSFU`). */
+  stopSignAssist?: SignAssistOnMediaSFUType;
+  /**
+   * What the sign assist screens show: prices (`showSignAssistPricing`, default off), hidden fields, `formatMoney`, labels, theme,
+   * extra rows, classes and styles. Display only: MediaSFU's charge does not change. Replace whole parts with `uiOverrides`
+   * (signAssistPanel, signAssistStatusPill, signAssistCaptions, signAssistSwitch, signAssistNotice).
+   */
+  signAssistOptions?: SignAssistUiOptions;
+  /** Override the in-room signers change (default `updateSignAssistSignersOnMediaSFU`). */
+  updateSignAssistSigners?: UpdateSignAssistSignersType;
+  /** Override the in-room output language change (default `updateSignAssistOutputLanguageOnMediaSFU`). */
+  updateSignAssistOutputLanguage?: UpdateSignAssistOutputLanguageType;
+  /** Override the personal sign assist request ("Sign for me", "Caption my signing"; default `requestPersonalSignAssistOnMediaSFU`). */
+  requestPersonalSignAssist?: RequestPersonalSignAssistType;
+  /** Override the personal sign assist read (default `getPersonalSignAssistOnMediaSFU`). */
+  getPersonalSignAssist?: GetPersonalSignAssistType;
+  /** Where MediaSFU's API is, for personal sign assist (`signAssistOptions.personalSignAssist`). Default `https://mediasfu.com`. */
+  personalSignAssistApiBase?: string;
   // App-level cloned voices available to translation clone mode
   userVoiceClones?: Array<{ id?: string; providerVoiceId?: string; voiceId?: string; name?: string; provider?: string; isDefault?: boolean }>;
   // When true, keeps the urn:3gpp:video-orientation RTP header extension
@@ -585,6 +628,16 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   containerHeightFraction: containerHeightFractionProp = 1,
   canUsePersonalTranslation = false,
   personalTranslationUsername,
+  enableSignAssist = false,
+  signCreditPurchaseUrl = DEFAULT_SIGN_CREDIT_PURCHASE_URL,
+  getSignAssistStatus,
+  stopSignAssist,
+  signAssistOptions,
+  updateSignAssistSigners,
+  updateSignAssistOutputLanguage,
+  requestPersonalSignAssist,
+  getPersonalSignAssist,
+  personalSignAssistApiBase,
   userVoiceClones,
   optimizeVideoRecord = false,
 }) => {
@@ -891,7 +944,22 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     | 'background'
     | 'permissions'
     | 'panelists'
-    | 'translation';
+    | 'translation'
+    | 'signAssist'
+    | 'personalSignAssist';
+
+  // Sign language assistant: its captions in this room, newest last (sign-assist-modern-ui-v1)
+  const [signCaptions, setSignCaptions] = useState<SignAssistCaption[]>([]);
+  const signAvatarStream = useSignAvatarStream(() => {
+    const avatar = participants.current.find((p) => isSignAvatarParticipant(p.name));
+    if (!avatar?.videoID) return null;
+    const found = allVideoStreams.current.find((s) => (s as { producerId?: string }).producerId === avatar.videoID) as { stream?: MediaStream } | undefined;
+    return found?.stream || null;
+  });
+  // The avatar floats over the room (bottom right) while the assistant sends its video, unless this person hid it
+  // here. A session that only reads signing has the assistant in the room with no video: nothing floats then.
+  const signAvatarPresent = useSignAvatarPresent(() => participants.current.some((p) => isSignAvatarParticipant(p.name) && !!p.videoID));
+  const signAssistMenu = enableSignAssist && !localLink && !!credentials?.apiKey;
   
   const [activeSidebarContent, setActiveSidebarContent] = useState<SidebarContentType>('none');
   const [sidebarNavigationStack, setSidebarNavigationStack] = useState<SidebarContentType[]>([]);
@@ -971,6 +1039,17 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   const member = useRef<string>(
     useSeed && seedData?.member ? seedData?.member : ""
   ); // Member name as string
+  // Personal sign assist ("Sign for me", "Caption my signing"): this participant's own, with their room credential.
+  const personalSignAssistOn = signAssistOptions?.personalSignAssist === true && !localLink;
+  const personalSignAssist = usePersonalSignAssist({
+    enabled: personalSignAssistOn && validated && !!roomName.current && !!apiToken.current,
+    roomName: roomName.current,
+    secret: apiToken.current,
+    member: member.current,
+    apiBase: personalSignAssistApiBase,
+    ...(requestPersonalSignAssist ? { requestPersonalSignAssist } : {}),
+    ...(getPersonalSignAssist ? { getPersonalSignAssist } : {}),
+  });
   const adminPasscode = useRef<string>(""); // Admin passcode as string
   const islevel = useRef<string>(
     useSeed && seedData?.member
@@ -5240,6 +5319,24 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       },
       show: translationSupported || canUsePersonalTranslation,
     },
+    {
+      icon: faHandsAslInterpreting,
+      text: signAssistOptions?.labels?.panelTitle ?? "Sign assist",
+      tooltip: "The sign language assistant: whether it has joined, minutes and charge so far, captions, and Stop",
+      action: () => {
+        updateActiveSidebarContent('signAssist', true);
+      },
+      show: signAssistMenu && islevel.current === "2",
+    },
+    {
+      icon: faHandsAslInterpreting,
+      text: signAssistOptions?.labels?.personalTitle ?? "Sign assist for me",
+      tooltip: "Sign for me (an avatar only you see) and Caption my signing (beta)",
+      action: () => {
+        updateActiveSidebarContent('personalSignAssist', true);
+      },
+      show: personalSignAssistOn,
+    },
   ];
 
   const controlBroadcastButtons: ButtonTouch[] = [
@@ -7033,9 +7130,10 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
         socketDefault.on(
           "meetingTimeRemaining",
-          async ({ timeRemaining }: { timeRemaining: number }) => {
+          async ({ timeRemaining, reason }: { timeRemaining: number; reason?: string }) => {
             await meetingTimeRemaining({
               timeRemaining,
+              reason,
               showAlert,
               eventType: eventType.current,
             });
@@ -7534,6 +7632,11 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             await translationTranscript({
               data,
             });
+
+            if (isSignAssistCaption(data)) {
+              const text = signCaptionText(data.translatedText || data.originalText || '');
+              setSignCaptions((prev) => addSignCaption(prev, { at: data.timestamp || Date.now(), speakerName: data.speakerName || data.speakerId, text }));
+            }
 
             if (data.speakerId) {
               scheduleTranslationPlaybackPriming(data.speakerId);
@@ -8319,6 +8422,42 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
           />
         );
         break;
+      case 'signAssist':
+        sidebarBodyContent = (
+          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 16, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+              {signAssistOptions?.labels?.panelTitle ?? 'Sign language assistant'}
+            </div>
+            <ModernSignAssistPanel
+              roomName={roomName.current}
+              apiUserName={credentials?.apiUserName || ''}
+              apiKey={credentials?.apiKey || ''}
+              initial={readSignAssistRoom(roomName.current)}
+              captions={signCaptions}
+              isDarkMode={isDarkMode}
+              options={signAssistOptions}
+              overrides={uiOverrides}
+              hostName={member.current}
+              getParticipants={() => participants.current.map((p) => p.name || '').filter((n) => n && !isSignAvatarParticipant(n))}
+              {...(getSignAssistStatus ? { getSignAssistStatus } : {})}
+              {...(stopSignAssist ? { stopSignAssist } : {})}
+              {...(updateSignAssistSigners ? { updateSignAssistSigners } : {})}
+              {...(updateSignAssistOutputLanguage ? { updateSignAssistOutputLanguage } : {})}
+            />
+          </div>
+        );
+        break;
+      case 'personalSignAssist':
+        sidebarBodyContent = (
+          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 16, color: isDarkMode ? '#f8fafc' : '#0f172a' }}>
+              {signAssistOptions?.labels?.personalTitle ?? 'Sign assist for me'}
+            </div>
+            {renderWithOverride(uiOverrides?.personalSignAssistPanel, ModernPersonalSignAssistPanel,
+              { assist: personalSignAssist, options: signAssistOptions, isDarkMode })}
+          </div>
+        );
+        break;
       default:
         sidebarBodyContent = null;
     }
@@ -8344,6 +8483,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     handleCreatePoll, handleEndPoll, handleVotePoll,
     startRecording, confirmRecording, updateIsDarkMode, setIsPollModalVisible,
     shouldUseSidebar, sidebarNavigationStack.length,
+    signCaptions, credentials, getSignAssistStatus, stopSignAssist, signAssistOptions, uiOverrides, updateSignAssistSigners, updateSignAssistOutputLanguage,
+    personalSignAssist,
   ]);
 
   // Render sidebar header with optional back button and title
@@ -8556,6 +8697,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             noUIPreJoinOptions={noUIPreJoinOptions}
             joinMediaSFURoom={joinMediaSFURoom}
             createMediaSFURoom={createMediaSFURoom}
+            {...(enableSignAssist ? { enableSignAssist, signCreditPurchaseUrl, signAssistOptions, signAssistOverrides: uiOverrides } : {})}
           />
         )
       ) : renderSurface ? (
@@ -8806,6 +8948,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             {/* Desktop sidebar panel - only shows when shouldUseSidebar is true */}
             {shouldUseSidebar && (
               <div
+                data-sign-avatar-avoid=""
                 style={{
                   width: isSidebarVisible ? sidebarWidth : 0,
                   height: '100%',
@@ -8986,6 +9129,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
         >
           {/* Sidebar panel - detached right bar without backdrop */}
           <div
+            data-sign-avatar-avoid=""
             style={{
               position: 'relative',
               width: Math.min(windowWidth * 0.85, 400),
@@ -9080,6 +9224,26 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
           </div>
         </div>
       )}
+
+      {/* The sign assistant's avatar, when someone undocks it: floating over the room or popped out */}
+      <ModernSignAvatarDock
+        stream={signAvatarStream}
+        present={signAvatarPresent}
+        roomName={roomName.current}
+        captions={signCaptions}
+        options={signAssistOptions}
+        isDarkMode={isDarkMode}
+        frameOverride={uiOverrides?.signAssistAvatarFrame}
+      />
+
+      {/* Personal "Sign for me": a private avatar tile only this participant sees, never in the room's grid */}
+      {personalSignAssist.personal?.signForMe && !personalSignAssist.personal.inRoom && personalSignAssist.personal.avatarView &&
+        renderWithOverride(uiOverrides?.personalSignAvatarTile, ModernPersonalSignAvatarTile, {
+          view: personalSignAssist.personal.avatarView,
+          onExpired: () => { void personalSignAssist.refresh(); },
+          options: signAssistOptions,
+          isDarkMode,
+        })}
 
       {/* CSS animation for mobile sidebar */}
       <style>

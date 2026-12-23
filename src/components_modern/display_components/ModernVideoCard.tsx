@@ -20,6 +20,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { SignAvatarTileControls, isSignAvatarParticipant } from '../sign_assist_components/ModernSignAvatarDock';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faMicrophone,
@@ -530,6 +531,9 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
 
       {/* Gradient Overlay */}
       <div style={gradientOverlayStyle} />
+
+      {/* The sign assistant's avatar: undock / pop out, or the cover while it is undocked */}
+      {isSignAvatarParticipant(participant?.name) && <SignAvatarTileControls isDarkMode={isDarkMode} />}
 
       {/* Status Indicator */}
       {showStatusIndicator && <div style={statusIndicatorStyle} />}

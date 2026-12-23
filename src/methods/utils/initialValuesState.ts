@@ -28,7 +28,7 @@ import {
 } from "../../@types/types";
 import { Device } from "mediasoup-client/lib/types";
 import { Socket } from "socket.io-client";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
 import { PermissionConfig } from "methods/permissionsMethods";
 
 export interface InitialValuesStateType {

@@ -184,3 +184,41 @@ test('releases the reservation after bounded receive recovery fails', async () =
   expect(testState.state.consumingTransports).toEqual([]);
   expect(testState.reorderStreams).toHaveBeenCalled();
 });
+
+async function failRecvRecovery(serverError: string) {
+  const handlers: Record<string, (...args: any[]) => any> = {};
+  const consumerTransport = {
+    on: jest.fn((event: string, handler: (...args: any[]) => any) => { handlers[event] = handler; }),
+    close: jest.fn(),
+  };
+  const testState = harness({ createRecvTransport: jest.fn(() => consumerTransport) });
+  const showAlert = jest.fn();
+  testState.parameters.showAlert = showAlert;
+  const nsock: any = {
+    emit: jest.fn((event: string, _payload: unknown, callback: (...args: any[]) => any) => {
+      if (event === 'createWebRtcTransport') void callback({ params: { id: 'transport-a' } });
+      if (event === 'transport-restart-ice') callback({ error: serverError });
+    }),
+  };
+  await signalNewConsumerTransport({ remoteProducerId: 'producer-a', islevel: '1', nsock, parameters: testState.parameters });
+  await flush();
+  await handlers.connectionstatechange('failed');
+  await flush();
+  await flush();
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  await flush();
+  return { consumerTransport, showAlert, testState };
+}
+
+test('a receive transport the server already closed is cleaned up without an alert', async () => {
+  const { consumerTransport, showAlert, testState } = await failRecvRecovery('Transport unavailable');
+  expect(consumerTransport.close).toHaveBeenCalled();
+  expect(testState.state.consumingTransports).toEqual([]);
+  expect(showAlert).not.toHaveBeenCalled();
+});
+
+test('a receive transport that cannot reconnect still warns the user', async () => {
+  const { consumerTransport, showAlert } = await failRecvRecovery('ICE restart failed');
+  expect(consumerTransport.close).toHaveBeenCalled();
+  expect(showAlert).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }));
+});

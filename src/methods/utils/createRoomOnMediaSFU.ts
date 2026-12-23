@@ -1,6 +1,21 @@
 import { CreateJoinRoomError, CreateJoinRoomResponse, CreateJoinRoomType, CreateMediaSFURoomOptions, JoinMediaSFURoomOptions } from '../../@types/types';
 import { resolveMediaSFURoomApi } from './resolveMediaSFURoomApi';
+import { buildMediaSFURequestBody, readMediaSFURefusal, readMediaSFUReply } from './mediaSFURequest';
 import { rememberRejoinCredential } from './rejoinCredentialStore';
+
+/** A refused create: the server's message and, when it sent them, its code (for example SIGN_CREDITS_REQUIRED) and whole reply. */
+class RoomRequestRefused extends Error {
+  code: string | undefined;
+  status: number;
+  raw: Record<string, unknown> | undefined;
+
+  constructor(message: string, code: string | undefined, status: number, raw: Record<string, unknown> | undefined) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.raw = raw;
+  }
+}
 
 /**
  * Asynchronously creates a room on MediaSFU.
@@ -45,6 +60,17 @@ import { rememberRejoinCredential } from './rejoinCredentialStore';
 * } else {
 *   console.error('Failed to create room:', response.data?.error);
 * }
+*
+* @example
+* // With the sign-language assistant (MediaSFU Cloud, billed from sign credit). A refused create keeps the
+* // server's code, for example SIGN_CREDITS_REQUIRED (HTTP 402).
+* const signed = await createRoomOnMediaSFU({
+*   payload: { action: 'create', duration: 60, capacity: 10, userName: 'hostUser', signAssist: { avatar: true } },
+*   apiUserName: 'yourAPIUSERNAME',
+*   apiKey: 'yourAPIKEY',
+* });
+* if (!signed.success && signed.data && 'code' in signed.data) console.error(signed.data.code);
+* else if (signed.data && 'signAssist' in signed.data) console.log(signed.data.signAssist?.state);
 */
 
 export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
@@ -63,6 +89,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
 }): Promise<{
     data: CreateJoinRoomResponse | CreateJoinRoomError | null;
     success: boolean;
+    raw?: Record<string, unknown>;
 }> => {
   // Create a unique key for this room creation request
   const roomIdentifier = payload.action === 'create' 
@@ -130,15 +157,22 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiUserName}:${apiKey}`,
             },
-            body: JSON.stringify(payload),
+            // Typed fields as given, plus `extra` fields the typed ones do not set.
+            body: JSON.stringify(buildMediaSFURequestBody(payload)),
         }
     );
 
+        const reply = await readMediaSFUReply(response);
         if (!response.ok) {
-            throw new Error(`HTTP error! Status: ${response.status}`);
+            // The server's own message and code (for example 402 SIGN_CREDITS_REQUIRED), not just the status.
+            const refusal = readMediaSFURefusal(reply, response.status);
+            throw new RoomRequestRefused(refusal.message, refusal.code, response.status, reply.raw);
+        }
+        if (!reply.body || typeof reply.body !== 'object') {
+            throw new Error('Room service returned an invalid response.');
         }
 
-    const data: CreateJoinRoomResponse = await response.json();
+    const data = reply.body as CreateJoinRoomResponse;
     
     // Clear pending status on success
     localStorage.removeItem(pendingKey);
@@ -154,7 +188,7 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
       });
     }
 
-    return { data, success: true };
+    return reply.raw ? { data, success: true, raw: reply.raw } : { data, success: true };
   } catch (error) {
     // Clear pending status on error
     try {
@@ -164,8 +198,14 @@ export const createRoomOnMediaSFU: CreateJoinRoomType = async ({
     }
     
         const errorMessage = (error as Error).message || 'unknown error';
+        const refused: CreateJoinRoomError = { error: `Unable to create room, ${errorMessage}` };
+        if (error instanceof RoomRequestRefused) {
+            refused.status = error.status;
+            if (error.code) refused.code = error.code;
+            if (error.raw) return { data: refused, success: false, raw: error.raw };
+        }
         return {
-            data: { error: `Unable to create room, ${errorMessage}` },
+            data: refused,
             success: false,
         };
     }

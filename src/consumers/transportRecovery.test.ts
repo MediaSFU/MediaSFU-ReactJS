@@ -116,7 +116,7 @@ describe('transport recovery', () => {
   it('bounds rejected restarts and clears state exactly once', async () => {
     const { transport, socket } = fixture();
     const failed = jest.fn();
-    const request = jest.fn((_payload, ack) => ack({ error: 'Transport unavailable' }));
+    const request = jest.fn((_payload, ack) => ack({ error: 'ICE restart failed' }));
     socket.on('transport-restart-ice', request);
     attachTransportRecovery(transport, socket, failed);
     transport.emit('connectionstatechange', 'failed');
@@ -126,9 +126,26 @@ describe('transport recovery', () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(request).toHaveBeenCalledTimes(2);
     expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledWith('failed');
     expect(transport.closed).toBe(true);
     expect(transport.appData.recoveryState).toBe('failed');
     transport.emit('connectionstatechange', 'failed');
     expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('ends at once, as gone, when the server no longer holds the transport', async () => {
+    const { transport, socket } = fixture();
+    const failed = jest.fn();
+    const request = jest.fn((_payload, ack) => ack({ error: 'Transport unavailable' }));
+    socket.on('transport-restart-ice', request);
+    attachTransportRecovery(transport, socket, failed);
+    transport.emit('connectionstatechange', 'failed');
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    jest.advanceTimersByTime(5000);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed).toHaveBeenCalledWith('gone');
+    expect(transport.closed).toBe(true);
+    expect(transport.appData.recoveryState).toBe('gone');
   });
 });

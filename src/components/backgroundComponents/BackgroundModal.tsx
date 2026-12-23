@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, FC } from "react";
 import { faTimes } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation"; 
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import { loadSelfieSegmentation } from "../../methods/utils/loadSelfieSegmentation";
 import { ConnectSendTransportVideoType, CreateSendTransportType, CreateSendTransportParameters, OnScreenChangesType,
   DisconnectSendTransportVideoType, OnScreenChangesParameters, ShowAlert, SleepType, VidCons, ConnectSendTransportVideoParameters, DisconnectSendTransportVideoParameters, } from "../../@types/types";
 import { Producer, ProducerOptions } from "mediasoup-client/lib/types";
@@ -1069,6 +1070,9 @@ const BackgroundModal: React.FC<BackgroundModalOptions> = ({
     }
   }, [isVisible]);
 
+  const isVisibleRef = useRef(isVisible);
+  isVisibleRef.current = isVisible;
+
   const clonedStream = useRef<MediaStream | null>(null);
   const clonedTrack = useRef<MediaStreamTrack | null>(null);
 
@@ -1191,18 +1195,30 @@ const BackgroundModal: React.FC<BackgroundModalOptions> = ({
     hideLoading();
   };
 
-  async function preloadModel() {
-    selfieSegmentation = new SelfieSegmentation({
+  // Opening the modal and picking a background can both ask before the library has arrived: share one model.
+  const loadingModel = useRef<Promise<SelfieSegmentation> | null>(null);
+
+  async function createModel() {
+    const SelfieSegmentationClass = await loadSelfieSegmentation();
+    const model = new SelfieSegmentationClass({
       locateFile: (file) =>
         `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`,
     });
 
-    selfieSegmentation.setOptions({
+    model.setOptions({
       modelSelection: 1,
       selfieMode: false,
     });
 
-    await selfieSegmentation.initialize();
+    await model.initialize();
+    return model;
+  }
+
+  async function preloadModel() {
+    loadingModel.current ??= createModel().finally(() => {
+      loadingModel.current = null;
+    });
+    selfieSegmentation = await loadingModel.current;
     updateSelfieSegmentation(selfieSegmentation);
   }
 
@@ -1369,7 +1385,23 @@ const BackgroundModal: React.FC<BackgroundModalOptions> = ({
     videoPreviewRef.current?.classList.remove("d-none");
     backgroundCanvasRef.current?.classList.add("d-none");
 
-    const doSegmentation = !!selectedImage;
+    let doSegmentation = !!selectedImage;
+    if (doSegmentation && !selfieSegmentation) {
+      await preloadModel().catch(() => console.log("Error preloading model:"));
+      // Closed while it loaded: do not turn a camera on behind a closed screen.
+      if (!isVisibleRef.current && !videoAlreadyOn) {
+        hideLoading();
+        return;
+      }
+      if (!selfieSegmentation) {
+        // Without the model there is no picture to send: keep the camera on, with no background.
+        doSegmentation = false;
+        showAlert?.({
+          message: "The background could not load. Your camera will show without it.",
+          type: "danger",
+        });
+      }
+    }
     pauseSegmentation = false;
     updatePauseSegmentation(false);
     await selfieSegmentationPreview(doSegmentation);
@@ -1590,10 +1622,6 @@ const BackgroundModal: React.FC<BackgroundModalOptions> = ({
         console.log("Error applying background:", error);
       }
     };
-
-    if (!selfieSegmentation) {
-      await preloadModel().catch(() => console.log("Error preloading model: "));
-    }
 
     try {
       selfieSegmentation!.onResults(onResults);

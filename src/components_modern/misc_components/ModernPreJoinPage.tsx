@@ -35,6 +35,22 @@ import { GlassmorphicContainer } from '../core';
 import { MediasfuColors } from '../core/theme/MediasfuColors';
 import { MediasfuSpacing } from '../core/theme/MediasfuSpacing';
 import { MediasfuTypography } from '../core/theme/MediasfuTypography';
+import { ModernSignAssistSwitch } from '../sign_assist_components/ModernSignAssistSwitch';
+import { ModernSignAssistNotice } from '../sign_assist_components/ModernSignAssistNotice';
+import type { SignAssistOverrides } from '../sign_assist_components/ModernSignAssistPanel';
+import type { SignAssistUiOptions } from '../sign_assist_components/signAssistOptions';
+import { renderWithOverride } from '../../components/mediasfuComponents/overrideHelpers';
+import {
+  DEFAULT_SIGN_CREDIT_PURCHASE_URL,
+  rememberSignAssistRoom,
+  signAssistRefusalCopy,
+  signAssistRequest,
+  resolveCreateSigners,
+  signAssistChoiceProblem,
+  pickSignLanguage,
+} from '../sign_assist_components/signAssistUi';
+import { resolveSignAssistUi } from '../sign_assist_components/signAssistOptions';
+import { useSignAssistLanguages } from '../sign_assist_components/useSignAssist';
 
 export interface ModernPreJoinPageOptions {
   localLink?: string;
@@ -47,6 +63,17 @@ export interface ModernPreJoinPageOptions {
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
   // Modern UI props
   isDarkMode?: boolean;
+  /**
+   * Show the sign language assistant switch when creating a room on MediaSFU Cloud (not with `localLink`). Off by
+   * default: turn it on for accounts that have sign assist. The assistant is paid from sign credit.
+   */
+  enableSignAssist?: boolean;
+  /** Where a credit or access refusal sends people to buy sign credit. `null` hides the link (store builds). */
+  signCreditPurchaseUrl?: string | null;
+  /** What the sign assist switch and refusal show: labels, theme, classes, styles, prices (`showSignAssistPricing`). */
+  signAssistOptions?: SignAssistUiOptions;
+  /** Replaced sign assist parts (`signAssistSwitch`, `signAssistNotice`), as in `uiOverrides`. */
+  signAssistOverrides?: SignAssistOverrides;
 }
 
 export type ModernPreJoinPageType = (options: ModernPreJoinPageOptions) => React.JSX.Element;
@@ -69,6 +96,10 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   createMediaSFURoom = createRoomOnMediaSFU,
   joinMediaSFURoom = joinRoomOnMediaSFU,
   isDarkMode = true,
+  enableSignAssist = false,
+  signCreditPurchaseUrl = DEFAULT_SIGN_CREDIT_PURCHASE_URL,
+  signAssistOptions,
+  signAssistOverrides,
 }) => {
   const {
     imgSrc = 'https://mediasfu.com/images/logo192.png',
@@ -95,7 +126,24 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
   const [error, setError] = useState('');
   const [isMounted, setIsMounted] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const showSignAssist = enableSignAssist && !localLink;
+  const [signAssistOn, setSignAssistOn] = useState(false);
+  const [signAvatar, setSignAvatar] = useState(true);
+  const [signVoice, setSignVoice] = useState(false);
+  // null: the host alone (by the display name typed); a list once the host edits who signs
+  const [signSigners, setSignSigners] = useState<string[] | null>(null);
+  const [signRefusal, setSignRefusal] = useState<{ code: string; message?: string } | null>(null);
+  // the sign languages MediaSFU offers now, read once the switch is on; the choice shows only when it lists more than one
+  const [signLanguage, setSignLanguage] = useState<string | undefined>(undefined);
+  const signLanguages = useSignAssistLanguages({
+    enabled: showSignAssist && signAssistOn, apiUserName: credentials.apiUserName, apiKey: credentials.apiKey,
+  });
+  const chosenSignLanguage = pickSignLanguage(signLanguages, signLanguage);
   
+  // the language readings come out in: the app's default until someone picks another
+  const [signOutputLanguage, setSignOutputLanguage] = useState<string | undefined>(undefined);
+  const chosenOutputLanguage = signOutputLanguage ?? signAssistOptions?.outputLanguage;
+
   const pending = useRef(false);
 
   const validateDisplayName = async (displayName: string) => {
@@ -202,6 +250,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       localLink: localLink,
     });
     if (response.success && response.data && 'roomName' in response.data) {
+      rememberSignAssistRoom(response.data.roomName, response.data.signAssist);
       // The creator marker is split by the room lifecycle to assign host role.
       // It is not a replacement for the exact name bound to the Cloud credential.
       updateMember(payload.userName + "_2");
@@ -216,6 +265,11 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       return response;
     } else {
       updateIsLoadingModalVisible(false);
+      const refusal = response.data && 'error' in response.data ? response.data : null;
+      if (payload.signAssist && refusal?.code && signAssistRefusalCopy(refusal.code)) {
+        setSignRefusal({ code: refusal.code, message: refusal.error });
+        return response;
+      }
       setError(
         `Unable to create room. ${
           response.data
@@ -234,6 +288,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
     }
     pending.current = true;
     setError('');
+    setSignRefusal(null);
     
     let payload = {} as CreateMediaSFURoomOptions;
     if (returnUI) {
@@ -264,6 +319,17 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
         return;
       }
 
+      // an avatar-only sign language (readsSigning false, BSL) sends no signers or voice: nothing to check
+      if (showSignAssist && signAssistOn && chosenSignLanguage?.readsSigning !== false) {
+        const problem = signAssistChoiceProblem(signAvatar, signVoice, resolveCreateSigners(signSigners, name));
+        if (problem) {
+          const sl = resolveSignAssistUi(signAssistOptions, isDarkMode).labels;
+          setError(problem === 'voiceNeedsSigner' ? sl.voiceNeedsSigner : sl.nothingToDo);
+          pending.current = false;
+          return;
+        }
+      }
+
       payload = {
         action: 'create',
         duration: durationInt,
@@ -271,6 +337,9 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
         eventType: eventType as 'chat' | 'broadcast' | 'webinar' | 'conference',
         userName: name,
         recordOnly: false,
+        ...(showSignAssist && signAssistOn
+          ? { signAssist: signAssistRequest(signAvatar, { voice: signVoice, signers: resolveCreateSigners(signSigners, name), signLanguage: chosenSignLanguage, outputLanguage: chosenOutputLanguage }) }
+          : {}),
       };
     } else {
       if (
@@ -937,7 +1006,40 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
               disabled={pending.current}
             />
           )}
+
+          {isCreateMode && showSignAssist && renderWithOverride(signAssistOverrides?.signAssistSwitch, ModernSignAssistSwitch, {
+            checked: signAssistOn,
+            onChange: (on: boolean) => { setSignAssistOn(on); setSignRefusal(null); },
+            avatar: signAvatar,
+            onAvatarChange: setSignAvatar,
+            voice: signVoice,
+            onVoiceChange: (on: boolean) => { setSignVoice(on); setSignRefusal(null); },
+            signers: signSigners,
+            onSignersChange: (list: string[]) => { setSignSigners(list); setSignRefusal(null); },
+            hostName: name,
+            signLanguages,
+            signLanguage: chosenSignLanguage?.code,
+            onSignLanguageChange: (code: string) => { setSignLanguage(code); setSignRefusal(null); },
+            outputLanguage: chosenOutputLanguage,
+            onOutputLanguageChange: (code: string) => { setSignOutputLanguage(code); setSignRefusal(null); },
+            isDarkMode,
+            disabled: pending.current,
+            options: signAssistOptions,
+          })}
         </div>
+
+        {isCreateMode && signRefusal && (
+          <div style={{ width: '100%', marginBottom: MediasfuSpacing.md }}>
+            {renderWithOverride(signAssistOverrides?.signAssistNotice, ModernSignAssistNotice, {
+              code: signRefusal.code,
+              serverMessage: signRefusal.message,
+              purchaseUrl: signCreditPurchaseUrl,
+              isDarkMode,
+              onTurnOff: () => { setSignAssistOn(false); setSignRefusal(null); },
+              options: signAssistOptions,
+            })}
+          </div>
+        )}
 
         {error && <p style={errorStyle}>{error}</p>}
 

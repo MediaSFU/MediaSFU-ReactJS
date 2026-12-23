@@ -277,7 +277,7 @@ import {
   RtpCapabilities,
   Transport,
 } from "mediasoup-client/lib/types";
-import { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
+import type { SelfieSegmentation } from "@mediapipe/selfie_segmentation";
 import { createResponseJoinRoom } from "../../methods/utils/createResponseJoinRoom";
 import {
   CustomVideoCardType,
@@ -5308,9 +5308,10 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
 
         socketDefault.on(
           "meetingTimeRemaining",
-          async ({ timeRemaining }: { timeRemaining: number }) => {
+          async ({ timeRemaining, reason }: { timeRemaining: number; reason?: string }) => {
             await meetingTimeRemaining({
               timeRemaining,
+              reason,
               showAlert,
               eventType: eventType.current,
             });

@@ -179,6 +179,9 @@ export * from './methods/utils/SoundPlayer';
 // new utils
 export * from './methods/utils/joinRoomOnMediaSFU';
 export * from './methods/utils/createRoomOnMediaSFU';
+export * from './methods/utils/signAssistOnMediaSFU';
+export * from './methods/utils/personalSignAssistOnMediaSFU';
+export * from './methods/utils/mediaSFURequest';
 export * from './methods/utils/checkLimitsAndMakeRequest';
 export * from './methods/utils/createResponseJoinRoom';
 

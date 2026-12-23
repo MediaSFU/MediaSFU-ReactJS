@@ -71,6 +71,7 @@ const getSidebarTitle = (content: SidebarContent): string => {
     permissions: 'Permissions',
     panelists: 'Panelists',
     translation: 'Translation',
+    signAssist: 'Sign assist',
   };
   return titles[content] || '';
 };

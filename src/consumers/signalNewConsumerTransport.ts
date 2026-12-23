@@ -154,7 +154,7 @@ export const signalNewConsumerTransport = async ({
         try {
           // Create a new receiving transport using the received parameters
           // turn-relay-v1: TURN credentials, when the server offers them, come beside params.
-          const consumerTransport = device!.createRecvTransport(transportOptionsWithRelay(params, relayOffer));
+          const consumerTransport = device!.createRecvTransport(transportOptionsWithRelay(params, relayOffer, device));
 
           // Handle 'connect' event for the consumer transport
           consumerTransport.on(
@@ -182,11 +182,15 @@ export const signalNewConsumerTransport = async ({
             direction: 'recv', onBlocked: () => showNetworkBlocked(parameters, nsock) });
 
           // Listen for connection state change
-          attachTransportRecovery(consumerTransport, nsock, () => {
+          attachTransportRecovery(consumerTransport, nsock, (reason) => {
             const live: any = parameters.getCurrentParams?.() ?? parameters.getUpdatedAllParams?.() ?? parameters;
             live.updateConsumingTransports?.((live.consumingTransports || []).filter((id: string) => id !== remoteProducerId));
             live.updateConsumerTransports?.((live.consumerTransports || []).filter((entry: any) => entry.consumerTransport !== consumerTransport));
-            live.showAlert?.({ message: 'A remote media connection could not recover. Rejoin to restore it.', type: 'danger', duration: 10000 });
+            // 'gone': the server already closed this transport (the remote producer left), so
+            // there is nothing to restore and no alert to show; only clean up locally.
+            if (reason !== 'gone') {
+              live.showAlert?.({ message: 'A remote media connection could not recover. Rejoin to restore it.', type: 'danger', duration: 10000 });
+            }
             void Promise.resolve(reorderStreams({ add: Boolean(lock_screen), parameters })).catch(() => {});
           });
 

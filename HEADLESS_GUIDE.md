@@ -238,9 +238,9 @@ timer. Keep publishing fresh parameters, including the engine's
 
 The helper requires a live camera. Call it after the camera control has
 succeeded and a fresh room snapshot reports video on. Serve background images
-from your application or a CORS-enabled origin. Install the optional
-`@mediapipe/selfie_segmentation` dependency when using this feature; model/WASM
-assets must be reachable and permitted by your Content Security Policy. The
+from your application or a CORS-enabled origin. The package it uses comes with
+the SDK and loads only when a background is applied; model/WASM assets must be
+reachable and permitted by your Content Security Policy. The
 helper's `assetPath` option supports hosting those assets yourself.
 
 <!-- checked-example: background-actions -->

@@ -36,7 +36,8 @@ export type SidebarContent =
   | 'background'
   | 'permissions'
   | 'panelists'
-  | 'translation';
+  | 'translation'
+  | 'signAssist';
 
 /**
  * Default render mode constants

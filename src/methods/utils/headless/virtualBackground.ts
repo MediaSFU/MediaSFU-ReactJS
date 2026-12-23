@@ -1,4 +1,3 @@
-import { SelfieSegmentation } from '@mediapipe/selfie_segmentation';
 import { HeadlessOptions } from './headlessTypes';
 import { getCurrentParams } from './getCurrentParams';
 import { getLocalVideoStream } from './getMediaStreams';
@@ -11,6 +10,7 @@ import {
   updateSegmentationModelForFrame,
 } from '../virtualBackgroundCompositor';
 import { startVirtualBackgroundFrameLoop } from '../virtualBackgroundFrameLoop';
+import { loadSelfieSegmentation } from '../loadSelfieSegmentation';
 
 const MEDIAPIPE_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation';
 
@@ -157,6 +157,7 @@ export async function applyVirtualBackground({
   const previousSession = session;
   let candidateStop: (() => void) | null = null;
   try {
+    const SelfieSegmentation = await loadSelfieSegmentation(); // before any camera clone exists to leak
     const resolvedBlurPixels = Math.max(0, Number(blurPixels) || 0);
     const backgroundImage = resolvedBlurPixels > 0
       ? null

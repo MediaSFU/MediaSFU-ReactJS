@@ -1,5 +1,7 @@
 import { EventEmitter } from 'events';
-import { attachRelayFallback, transportOptionsWithRelay, showNetworkBlocked, NETWORK_BLOCKED_MESSAGE } from './relayFallback';
+import {
+  attachRelayFallback, transportOptionsWithRelay, showNetworkBlocked, NETWORK_BLOCKED_MESSAGE, canUpdateIceServers, relayNeedsUpFront,
+} from './relayFallback';
 
 const servers = [{ urls: ['turns:turn-ca.mediasfu.com:443?transport=tcp'], username: '1:x', credential: 'c' }];
 const fixture = () => {
@@ -118,5 +120,83 @@ describe('relay fallback', () => {
     showNetworkBlocked({ showAlert }, socket);
     expect(showAlert).toHaveBeenCalledTimes(1);
     expect(showAlert.mock.calls[0][0].message).toBe(NETWORK_BLOCKED_MESSAGE);
+  });
+
+  // Firefox: mediasoup-client's Firefox handlers always throw from updateIceServers, so 'fallback' gives the relay
+  // at creation instead of a restart that can never work.
+  const firefox = () => {
+    const f = fixture();
+    f.transport.handler = { name: 'Firefox120', _pc: { getConfiguration: () => ({}), setConfiguration: () => {} } };
+    f.transport.updateIceServers = jest.fn(async () => { throw new Error('UnsupportedError: not supported'); });
+    return f;
+  };
+
+  it('fallback mode: Firefox and React Native get the relay at creation, Chrome does not', () => {
+    const p = { id: 'x' };
+    const fallback = { iceServers: servers, iceRelayMode: 'fallback' };
+    expect(transportOptionsWithRelay(p, fallback, { handlerName: 'Firefox120' })).toEqual({ id: 'x', iceServers: servers });
+    expect(transportOptionsWithRelay(p, fallback, 'ReactNative106')).toEqual({ id: 'x', iceServers: servers });
+    expect(transportOptionsWithRelay(p, fallback, { handlerName: 'Chrome111' })).toEqual({ id: 'x' });
+    expect(transportOptionsWithRelay(p, fallback, { handlerName: 'Safari12' })).toEqual({ id: 'x' });
+    expect(transportOptionsWithRelay(p, fallback)).toEqual({ id: 'x' });
+    expect(transportOptionsWithRelay(p, {}, { handlerName: 'Firefox120' })).toEqual({ id: 'x' });
+    expect(transportOptionsWithRelay(p, { iceServers: servers, iceRelayMode: 'always' }, { handlerName: 'Chrome111' })).toEqual({ id: 'x', iceServers: servers });
+    expect(relayNeedsUpFront({ handler: { name: 'Firefox120' } })).toBe(true);
+  });
+
+  it('Firefox handler: canUpdateIceServers is false even though its peer connection has both methods', () => {
+    const { transport } = firefox();
+    expect(canUpdateIceServers(transport)).toBe(false);
+    transport.handler.name = 'Chrome111';
+    expect(canUpdateIceServers(transport)).toBe(true);
+  });
+
+  it('Firefox fallback: never calls updateIceServers or asks for a restart; reports the relay it connected over', async () => {
+    const { transport, socket, reports } = firefox();
+    const restart = jest.fn();
+    socket.on('transport-restart-ice', restart);
+    const onBlocked = jest.fn();
+    attachRelayFallback(transport, socket, { iceServers: servers, iceRelayMode: 'fallback', iceRelayAfterMs: 8000 }, { direction: 'send', onBlocked });
+    setState(transport, 'connecting');
+    jest.advanceTimersByTime(3000);
+    setState(transport, 'connected');
+    await flush(40);
+    jest.advanceTimersByTime(60000);
+    await flush();
+    expect(restart).not.toHaveBeenCalled();
+    expect(transport.updateIceServers).not.toHaveBeenCalled();
+    expect(transport.restartIce).not.toHaveBeenCalled();
+    expect(onBlocked).not.toHaveBeenCalled();
+    expect(reports.map((r) => [r.phase, r.candidateType, r.relayProtocol])).toEqual([['connected', 'relay', 'tls']]);
+  });
+
+  it('Firefox fallback: stuck with the relay already allowed says blocked once, with no restart', async () => {
+    const { transport, socket, reports } = firefox();
+    const restart = jest.fn();
+    socket.on('transport-restart-ice', restart);
+    const onBlocked = jest.fn();
+    attachRelayFallback(transport, socket, { iceServers: servers, iceRelayMode: 'fallback' }, { direction: 'recv', onBlocked });
+    setState(transport, 'connecting');
+    jest.advanceTimersByTime(8000);
+    await flush();
+    jest.advanceTimersByTime(12000);
+    await flush(40);
+    expect(restart).not.toHaveBeenCalled();
+    expect(transport.updateIceServers).not.toHaveBeenCalled();
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+    expect(reports.map((r) => r.phase)).toEqual(['blocked']);
+  });
+
+  it('Chrome fallback is unchanged: relay restart with updateIceServers after 8 s', async () => {
+    const { transport, socket } = fixture();
+    transport.handler = { name: 'Chrome111', _pc: { getConfiguration: () => ({}), setConfiguration: () => {} } };
+    const restart = jest.fn((_req: any, ack: any) => ack({ iceParameters: { usernameFragment: 'n' }, iceServers: servers }));
+    socket.on('transport-restart-ice', restart);
+    attachRelayFallback(transport, socket, { iceServers: servers, iceRelayMode: 'fallback' }, { direction: 'send' });
+    setState(transport, 'connecting');
+    jest.advanceTimersByTime(8000);
+    await flush();
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(transport.updateIceServers).toHaveBeenCalledWith({ iceServers: servers });
   });
 });

@@ -1,5 +1,6 @@
 import { Device, Producer, ProducerOptions, Transport } from "mediasoup-client/lib/types";
 import { produceOnce } from "./sendTransportGuard";
+import { withPreferredCameraCodec } from "./cameraCodec";
 
 export interface ConnectSendTransportVideoParameters {
   videoProducer: Producer | null;
@@ -40,7 +41,7 @@ const connectLocalSendTransportVideo = async ({
 
     // Produce local video data if transport exists
     if (localProducerTransport) {
-      localVideoProducer = (await produceOnce(localProducerTransport, "video", () => localProducerTransport!.produce(videoParams))).producer;
+      localVideoProducer = (await produceOnce(localProducerTransport, "video", () => localProducerTransport!.produce(withPreferredCameraCodec(videoParams, parameters.device)))).producer;
 
       // Update local producer and transport
       updateLocalVideoProducer?.(localVideoProducer);
@@ -123,7 +124,7 @@ export const connectSendTransportVideo: ConnectSendTransportVideoType = async ({
     // Produce video data using the primary transport
     if (targetOption === "all" || targetOption === "remote"){
       // A concurrent call for the same transport shares the producer instead of creating a second one.
-      videoProducer = (await produceOnce(producerTransport!, "video", () => producerTransport!.produce(videoParams))).producer;
+      videoProducer = (await produceOnce(producerTransport!, "video", () => producerTransport!.produce(withPreferredCameraCodec(videoParams, parameters.device)))).producer;
 
       // Update main window state based on the video connection level
       if (islevel === "2") {

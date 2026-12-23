@@ -472,7 +472,6 @@ npm install \
 "@fortawesome/free-brands-svg-icons@^6.6.0" \
 "@fortawesome/free-solid-svg-icons@^6.6.0" \
 "@fortawesome/react-fontawesome@^0.2.2" \
-"@mediapipe/selfie_segmentation@0.1.1675465747" \
 "bootstrap@^5.3.3" \
 "mediasoup-client@^3.16.0" \
 "react@^19.0.0" \
@@ -496,7 +495,6 @@ npm install \
     "@fortawesome/free-brands-svg-icons": "^6.6.0",
     "@fortawesome/free-solid-svg-icons": "^6.6.0",
     "@fortawesome/react-fontawesome": "^0.2.2",
-    "@mediapipe/selfie_segmentation": "0.1.1675465747",
     "bootstrap": "^5.3.3",
     "mediasoup-client": "^3.16.0",
     "react": "^19.0.0",

@@ -2,11 +2,27 @@
  * Bounded ICE recovery shared by sending and receiving transports.
  * Keeps tracks/producers alive while ICE is restarted on both endpoints.
  */
-export function attachTransportRecovery(transport: any, socket: any, onFailure: () => void) {
+/**
+ * Why recovery ended: 'failed' after bounded ICE restarts did not reconnect;
+ * 'gone' when the server reports the transport no longer exists (it closed
+ * its side, for example because the remote producer left). Restarting a
+ * transport the server has closed cannot succeed, so 'gone' ends at once.
+ */
+export type TransportRecoveryFailure = 'failed' | 'gone';
+
+/** Server acknowledgement for a transport it no longer holds for this socket. */
+export const TRANSPORT_GONE_ERROR = 'Transport unavailable';
+
+export function attachTransportRecovery(
+  transport: any,
+  socket: any,
+  onFailure: (reason: TransportRecoveryFailure) => void,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let recovering = false;
   let attempts = 0;
+  let gone = false;
   const socketId = socket.id;
   const listeners: Array<() => void> = [];
   const report = (state: string) => {
@@ -25,8 +41,8 @@ export function attachTransportRecovery(transport: any, socket: any, onFailure: 
   };
   const failed = () => {
     if (disposed) return;
-    report('failed');
-    try { onFailure(); } catch (_) { /* UI callbacks must not prevent teardown. */ }
+    report(gone ? 'gone' : 'failed');
+    try { onFailure(gone ? 'gone' : 'failed'); } catch (_) { /* UI callbacks must not prevent teardown. */ }
     try { transport.close(); } finally { dispose(); }
   };
   const waitConnected = () => new Promise<void>((resolve, reject) => {
@@ -52,7 +68,7 @@ export function attachTransportRecovery(transport: any, socket: any, onFailure: 
     recovering = true;
     report('recovering');
     try {
-      while (current() && attempts < 2) {
+      while (current() && attempts < 2 && !gone) {
         // Connectivity may return during retry backoff. Do not restart a
         // working connection; an already-requested restart still completes
         // below so the client applies the server's new ICE parameters.
@@ -77,6 +93,7 @@ export function attachTransportRecovery(transport: any, socket: any, onFailure: 
             const deadline = setTimeout(() => finish(new Error('ICE restart acknowledgement timed out')), 8000);
             listeners.push(cancel);
             socket.emit('transport-restart-ice', { transportId: transport.id }, (response: any) => {
+              if (response?.error === TRANSPORT_GONE_ERROR) gone = true;
               if (!response?.iceParameters || response.error) finish(new Error(response?.error || 'Invalid ICE response'));
               else finish(undefined, response.iceParameters);
             });
@@ -113,7 +130,7 @@ export function attachTransportRecovery(transport: any, socket: any, onFailure: 
             report('connected');
             return;
           }
-          if (attempts < 2) {
+          if (attempts < 2 && !gone) {
             // Respect the server's two-second restart throttle, including
             // immediate acknowledgement failures. Teardown cancels the wait.
             await new Promise<void>(resolve => {

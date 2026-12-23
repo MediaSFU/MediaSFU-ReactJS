@@ -370,15 +370,10 @@ The following are required peer dependencies:
 }
 ```
 
-### Optional Peer Dependencies
+### Virtual backgrounds
 
-For **virtual background** support (blur, image backgrounds):
-
-```bash
-npm install @mediapipe/selfie_segmentation@0.1.1675465747
-```
-
-This is optional — if not installed, virtual backgrounds simply won't be available.
+Blur and image backgrounds need no extra install: the package they use comes with the SDK and loads only when someone
+uses a background.
 
 ### Optional CSS Import
 
@@ -1504,6 +1499,317 @@ MediaSFU is available across web, mobile, and native platforms. The integration 
 - **GitHub**: [github.com/MediaSFU](https://github.com/MediaSFU)
 
 ---
+
+## Sign-language assistant (MediaSFU Cloud)
+
+Ask for MediaSFU's sign-language assistant when you create a room. It turns the listed signers' signing into captions
+(and into speech with `voice: true`), and its avatar can sign what is spoken. It is paid per started minute from the
+account's sign credit, so create these rooms from your server with the account API key.
+
+```ts
+import {
+  createRoomOnMediaSFU,
+  getSignAssistOnMediaSFU,
+  stopSignAssistOnMediaSFU,
+} from 'mediasfu-reactjs';
+
+const created = await createRoomOnMediaSFU({
+  payload: {
+    action: 'create',
+    userName: 'host01',
+    duration: 60,
+    capacity: 10,
+    signAssist: { signers: ['host01'], avatar: true, required: false }, // or simply: signAssist: true
+  },
+  apiUserName,
+  apiKey,
+});
+
+const data = created.data;
+if (data && 'error' in data) {
+  console.error(data.code, data.error); // for example 'SIGN_CREDITS_REQUIRED' (HTTP 402)
+} else if (data) {
+  console.log(data.signAssist?.state); // 'joining' or 'joined'; 'refused' with a reason when required is false
+}
+
+// Later: state, minutes and charge so far, and a caption stream for your own player; or stop it early.
+const status = await getSignAssistOnMediaSFU({ roomName: 'your-room-name', apiUserName, apiKey });
+await stopSignAssistOnMediaSFU({ roomName: 'your-room-name', apiUserName, apiKey });
+```
+
+- `signers`: up to 4 participant names (2-10 letters or digits) whose signing is read. Default: the creating `userName`.
+  An empty list with the avatar on is avatar-only.
+- `required` (default `true`) refuses the whole create when the assistant cannot come (`SIGN_CREDITS_REQUIRED`,
+  `SIGN_ASSIST_NOT_ENABLED`, `SIGN_ASSIST_UNAVAILABLE`, ...). With `false` the room opens without it.
+- A refused create keeps `error` as before and adds the server's `code` and the HTTP `status`.
+
+### Choose the sign language
+
+`signAssist.signLanguage` picks the language the avatar signs in, as an ISO 639-3 code. American Sign Language (`'ase'`) is the default. `getSignAssistLanguagesOnMediaSFU({ apiUserName, apiKey })` lists the languages MediaSFU offers now, so your screens offer only those.
+
+A language with `readsSigning: false`, such as British Sign Language (`'bfi'`), is avatar only: the avatar signs what is said, and nobody's signing is read. Send it with no signers and no voice. The create answer and the status read carry `signLanguage`, `signLanguageLabel` and `readsSigning`. A code MediaSFU does not list is refused with `SIGN_LANGUAGE_NOT_SUPPORTED`.
+
+```ts
+import { createRoomOnMediaSFU, getSignAssistLanguagesOnMediaSFU } from 'mediasfu-reactjs';
+
+const langs = await getSignAssistLanguagesOnMediaSFU({ apiUserName, apiKey });
+const bsl = langs.success ? langs.data.find((l) => l.code === 'bfi') : undefined;
+const created = await createRoomOnMediaSFU({
+  payload: {
+    action: 'create', duration: 60, capacity: 10, userName: 'hostUser',
+    signAssist: bsl ? { avatar: true, signers: [], signLanguage: bsl.code } : true,
+  },
+  apiUserName,
+  apiKey,
+});
+```
+
+The Modern create switch offers a language choice only when MediaSFU lists more than one. For an avatar-only language, the room panel hides "Who signs" and the captions from signing.
+
+### Choose the language readings come out in
+
+`outputLanguage` sets the language of what is read from signing: the captions, the spoken voice and the caption stream. It
+does not change the sign language the avatar signs in, or the price. Leave it out, or send `''`, for English.
+
+```ts
+import { createRoomOnMediaSFU, updateSignAssistOutputLanguageOnMediaSFU } from 'mediasfu-reactjs';
+
+await createRoomOnMediaSFU({
+  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10, signAssist: { signers: ['host01'], outputLanguage: 'fr' } },
+  apiUserName,
+  apiKey,
+});
+
+// While the room runs:
+const changed = await updateSignAssistOutputLanguageOnMediaSFU({ roomName: 'your-room-name', outputLanguage: 'es', apiUserName, apiKey });
+if (changed.success) console.log(changed.data.outputLanguage); // 'es'; '' is English
+```
+
+The create answer and the status read carry `outputLanguage`. An unsupported code is refused with
+`SIGN_ASSIST_LANGUAGE_UNSUPPORTED`. An older MediaSFU sends no `outputLanguage`, and readings stay in English.
+
+In the Modern UI, `signAssistOptions.outputLanguage` sets what the create screen asks for, and `outputLanguages` lets people
+pick, on the create switch and in the room panel:
+
+```tsx
+signAssistOptions={{ outputLanguages: [{ code: 'fr', label: 'French' }, { code: 'es', label: 'Spanish' }] }}
+```
+
+Without a list, no choice is shown, and the room panel names the language only when it is not English. Hide either part with
+`'outputLanguage'` or `'outputLanguageChoice'` in `hiddenFields`. In a screen of your own, use
+`useSignAssist(...).updateOutputLanguage(code)`.
+
+### Send fields this SDK does not type yet, and read the whole reply
+
+When MediaSFU adds a room field, you can use it the day it ships, with no SDK update: put it in `extra`, and read new
+reply fields from `raw`. The server still checks every field, so `extra` is no way around a rule.
+
+```ts
+import { createRoomOnMediaSFU, joinRoomOnMediaSFU } from 'mediasfu-reactjs';
+
+const created = await createRoomOnMediaSFU({
+  payload: {
+    action: 'create',
+    userName: 'host01',
+    duration: 60,
+    capacity: 10,
+    signAssist: { signers: ['host01'], avatar: true },
+    extra: { someNewField: true }, // sent as is beside the typed fields
+  },
+  apiUserName,
+  apiKey,
+});
+
+if (!created.success) {
+  const error = created.data as { error: string; code?: string; status?: number } | null;
+  console.error(error?.code, error?.status, created.raw); // the server's code, the HTTP status, its whole reply
+} else {
+  console.log(created.raw?.someNewReplyField); // any reply field, typed or not
+}
+
+const joined = await joinRoomOnMediaSFU({
+  payload: { action: 'join', meetingID: 'your-room-name', userName: 'guest1', extra: { someNewField: 1 } },
+  apiUserName,
+  apiKey,
+});
+console.log(joined.raw); // also on a refusal, beside data.code and data.status
+```
+
+- `extra` on create and join options (and the body of `stopSignAssistOnMediaSFU`): each field is sent unless a typed
+  field already sets it. `action`, `userName`, `meetingID` and the credentials can never be set from `extra`.
+- `raw` on every create, join and sign assist result: the server's JSON reply as received, on success and on refusal.
+  `data` is unchanged. `raw` is absent when the request never reached MediaSFU or the reply was not JSON.
+- Prices and quality are not SDK options, in `extra` or anywhere else: MediaSFU sets them on the server.
+
+### Customizing the sign assist screens (Modern UI)
+
+`ModernMediasfuGeneric` (and the Limited build) shows the sign language assistant in three places: the switch on the create screen, a refusal message with a buy link when the create is refused, and a room panel with the state, minutes, charge, captions and Stop. You decide what people see in each.
+
+**Display only.** None of these options changes what MediaSFU charges you. The rate, the per-minute billing and your sign credit balance are set on the server. If you charge your own customers a different price, `formatMoney` shows your price; MediaSFU still bills you its own.
+
+**Start happens at create.** The assistant is asked for with the create-screen switch, when the room is made. In the room you can read its state and stop it; there is no in-room start.
+
+**Prices are off by default.** Without `showSignAssistPricing: true`, the screens show no amounts: no rate per minute, no charge so far, no voice surcharge, and no new price after a signers change. The controls and the plain wording stay ("Paid from sign credit, per started minute", the credit cover in minutes, refusals). Turn prices on where your users pay for the assistant themselves:
+
+```tsx
+signAssistOptions={{ showSignAssistPricing: true }}
+```
+
+**Hide fields.** `hiddenFields` hides single rows. `showMoney: false` also hides the billing wording: the credit cover and the billing notes.
+
+```tsx
+<ModernMediasfuGeneric
+  credentials={credentials}
+  enableSignAssist
+  signAssistOptions={{ showMoney: false, hiddenFields: ['assistant', 'readingSignsOf'] }} // no prices, no billing wording
+/>
+```
+
+Field keys: `assistant`, `rate`, `minutes`, `charged`, `creditCovers`, `readingSignsOf`, `avatarVoice`, `stopReason`, `billingNote`.
+
+**Show your own price.** With prices on, `formatMoney(amountUsd, kind)` gets MediaSFU's USD amount and `kind` (`'rate'` or `'charged'`), and returns the text to show.
+
+```tsx
+signAssistOptions={{
+  showSignAssistPricing: true,
+  formatMoney: (usd, kind) => `€${(usd * 2).toFixed(2)}${kind === 'rate' ? ' / min' : ''}`,
+}}
+```
+
+**Change the words and add your own rows.** `labels` replaces any text (use it for translation too); `labels.refusals[code]` replaces a refusal's title or message. `extraRows` adds rows under the SDK's rows.
+
+```tsx
+signAssistOptions={{
+  labels: {
+    panelTitle: 'Interpreter',
+    charged: 'Billed to client',
+    stop: 'End interpreter',
+    refusals: { SIGN_CREDITS_REQUIRED: { title: 'Interpreter minutes used up' } },
+  },
+  extraRows: (assist) => [{ key: 'plan', label: 'Plan', value: 'Interpreter Pro' }],
+}}
+```
+
+**Restyle.** `theme` sets the tokens (`accent`, `success`, `danger`, `text`, `mutedText`, `surface`, `border`, `radius`, `fontFamily`). `classNames` and `styles` reach each part: `panel`, `card`, `row`, `stopButton`, `pill`, `captions`, `switch`, `notice`.
+
+```tsx
+signAssistOptions={{
+  theme: { accent: '#ea580c', success: '#ea580c', radius: 20, fontFamily: 'Georgia, serif' },
+  classNames: { panel: 'my-sign-panel', stopButton: 'my-danger-button' },
+  styles: { card: { boxShadow: '0 8px 24px rgba(0,0,0,0.08)' } },
+}}
+```
+
+**Replace whole parts.** Sign assist parts are part of `uiOverrides`: `signAssistPanel`, `signAssistStatusPill`, `signAssistCaptions`, `signAssistSwitch`, `signAssistNotice`. Each one takes `{ component }` or `{ render }`, as other overrides do. A panel, pill or captions replacement gets `assist` (the live state plus `refresh()` and `stop()`), `options` and `captions`. A switch replacement gets `checked`, `onChange`, `avatar` and `onAvatarChange`. A notice replacement gets `code`, `serverMessage`, `purchaseUrl` and `onTurnOff`. To hide a part, return `null`.
+
+```tsx
+import type { SignAssistPanelViewProps } from 'mediasfu-reactjs';
+
+const MyPanel = ({ assist }: SignAssistPanelViewProps) => (
+  <div>
+    <p>{assist.state === 'joined' ? 'Interpreter is with you' : 'Interpreter is on the way'}</p>
+    <p>Included in your plan.</p>
+    {assist.state === 'joined' && <button onClick={() => assist.stop()}>End interpreter</button>}
+  </div>
+);
+
+<ModernMediasfuGeneric
+  credentials={credentials}
+  enableSignAssist
+  uiOverrides={{
+    signAssistPanel: { component: MyPanel },
+    signAssistCaptions: { render: () => null }, // hide the captions list
+  }}
+/>
+```
+
+**Headless.** `useSignAssist` gives you the state and the actions with no UI; `useSignAssistCaptions` collects the assistant's captions from the room socket.
+
+```tsx
+import { useSignAssist, useSignAssistCaptions } from 'mediasfu-reactjs';
+
+function MyInterpreterBar({ roomName, apiUserName, apiKey, socket }) {
+  const assist = useSignAssist({ roomName, apiUserName, apiKey, refreshSeconds: 10 });
+  const captions = useSignAssistCaptions(socket);
+  if (assist.state === 'refused' || !assist.status) return null;
+  return (
+    <div>
+      {assist.status.minutes} min · {captions.at(-1)?.text}
+      <button disabled={assist.busy} onClick={() => assist.stop()}>Stop</button>
+    </div>
+  );
+}
+```
+
+`assist.state` is `starting`, `joining`, `joined`, `ended` or `refused`. `assist.status` holds MediaSFU's numbers (`minutes`, `chargedUsd`, `ratePerMinuteUsd`, `maxMinutes`, `signers`, `avatar`, `voice`, `stopReason`).
+
+**Speak signing aloud, and who signs.** With the switch on, the create screen offers "Speak signing aloud" (`voice`: what the signers sign is spoken into the room, for people who do not sign) and "Who signs". The host is the signer by default. A guest is added by the exact name they will join with: 2 to 10 letters or digits, starting with a letter, at most 4, never `capsign`. Names are checked as they are typed. Voice needs at least one signer, so a create with voice on and nobody signing is refused before it is sent. With prices on, the voice option shows its extra price when you pass one in `priceHints` (the SDK has no price list), and the room panel shows the rate MediaSFU answers. With prices off, the voice option says only that it costs extra per minute.
+
+```tsx
+signAssistOptions={{ showSignAssistPricing: true, priceHints: { voicePerMinuteUsd: yourVoicePriceUsd } }} // display only
+```
+
+Creating from your own code takes the same fields:
+
+```ts
+await createRoomOnMediaSFU({
+  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10,
+    signAssist: { signers: ['host01', 'guest7'], avatar: true, voice: true } },
+  apiUserName, apiKey,
+});
+```
+
+**Change who signs while the room runs.** The room panel's "Who signs" lists the people in the room as tick boxes and takes free entry for guests who have not arrived. Saving calls `updateSignAssistSignersOnMediaSFU` (`POST /v1/rooms/:roomName/sign-assist/signers`), and the panel then shows the change; with prices on, it shows the new price from the next minute (more signers cost more a minute). Refusals keep their code: 400 `SIGN_ASSIST_INVALID` for a bad name or an empty list while voice is on, 402 `SIGN_CREDITS_REQUIRED`, 404 `SIGN_ASSIST_NOT_FOUND` or `SIGN_ASSIST_ENDED`, and 409 `SIGN_ASSIST_STARTING` or `SIGN_ASSIST_CHANGE_CONFLICT`. **This needs the MediaSFU server release that adds the route (December 2026).** Until then the change is refused and the panel keeps the current signers.
+
+```ts
+import { updateSignAssistSignersOnMediaSFU } from 'mediasfu-reactjs';
+
+const changed = await updateSignAssistSignersOnMediaSFU({ roomName, signers: ['host01', 'guest7'], apiUserName, apiKey });
+if (changed.success) console.log(changed.data.signers, changed.data.ratePerMinuteUsd);
+```
+
+You can replace the call with the `updateSignAssistSigners` prop, or the picker with `uiOverrides.signAssistSignersPicker`. To hide the picker, add `'signersPicker'` to `hiddenFields`. In a screen of your own, use `useSignAssist(...).updateSigners(names)`.
+
+**The signing avatar floats over the room.** As soon as the avatar sends video, it floats in the bottom-right corner of the page, on every layout: the grid, a screen share, other pages.
+- It keeps clear of the control bar, the touch buttons, the side panel and anything you mark with `data-sign-avatar-avoid`: it moves up or sideways, or to another corner. On a phone it takes about half the width and shows only captions, pop out and hide.
+- Drag its title bar, and it snaps to the nearest corner. Drag the grip to resize it. From the keyboard, the arrow keys move it between corners, and Shift with the arrows resizes it. Its sign captions go with it, and the CC button turns them off.
+- **Hide** (✕) puts it back in the grid for that room. A small "Show signing avatar" button in the corner, and Undock on the avatar's tile, bring it back.
+- **Pop out** opens an always-on-top window, using Document Picture-in-Picture where the browser has it, and plain video picture-in-picture of the avatar otherwise.
+
+Each person chooses for themselves. Hiding it is remembered for that room, in `localStorage` under `mediasfu.signAvatarDismissed.v1`. The corner, size and captions setting are kept for every room, under `mediasfu.signAvatarDock.v1`.
+
+```tsx
+signAssistOptions={{
+  avatarDock: 'floating',    // where it starts: 'floating' (default), 'grid' (docked like a participant) or 'pip'
+  allowUndock: true,         // false keeps it in the grid, with no undock, pop-out or hide controls
+  avatarCaptions: true,      // captions under the floating avatar until the person turns them off
+  avatarRestoreButton: true, // the "Show signing avatar" button after someone hides it
+}}
+uiOverrides={{ signAssistAvatarFrame: { component: MyAvatarBox } }} // gets stream, captions, dock actions and placement
+```
+
+Browsers open a picture-in-picture window only after a click, so `avatarDock: 'pip'` starts the avatar floating, with the pop-out button ready. `useSignAvatarDock()` gives your own UI the same state and actions: `undock`, `dock`, `dismiss`, `restore`, `popOut`, `moveTo`, `resizeBy` and `toggleCaptions`. `placeSignAvatar(...)` is the placement rule on its own.
+
+**Let a participant turn it on for themself.** With `signAssistOptions={{ personalSignAssist: true }}`, every participant's menu has "Sign assist for me", with two toggles:
+- **Sign for me**: an avatar signs what is spoken, in a small tile labelled "Sign for me (only you see this)". It is never added to the room's grid or streams, so nobody else sees it. If the room already shows a signing avatar, the toggle says so and there is nothing extra to watch.
+- **Caption my signing**: the participant's signing becomes captions for the room. If the host already reads their signing, the toggle shows as on.
+
+The participant's own room credential is the auth (the `secret` the SDK holds after create or join), so no API key is needed. The room owner's sign credit pays, and the owner can refuse personal requests on the dashboard. Members never see prices. The toggles show the server's answer, not the click. Leaving the room turns both off, so billing stops at once.
+
+The same helpers work without the Modern screens:
+
+```tsx
+import { requestPersonalSignAssistOnMediaSFU, getPersonalSignAssistOnMediaSFU, readSignAvatarView } from 'mediasfu-reactjs';
+
+const result = await requestPersonalSignAssistOnMediaSFU({ roomName, secret, signForMe: true });
+if (!result.ok) console.log(result.code, result.message); // never throws on a refusal
+else if (result.personal.avatarView) {
+  const stop = new AbortController();
+  await readSignAvatarView({ ...result.personal.avatarView, signal: stop.signal, onFrame: (jpeg) => showFrame(jpeg) });
+}
+```
+
+`usePersonalSignAssist` gives your own UI the same state and actions (`setSignForMe`, `setCaptionMySigning`, `refresh`, `turnOff`). Replace the parts with `uiOverrides.personalSignAssistPanel` and `uiOverrides.personalSignAvatarTile`, hide one toggle with `hiddenFields: ['signForMe']` or `['captionMySigning']`, and change the wording with `labels` (refusals by code in `labels.refusals`). **This needs the MediaSFU server release that adds personal sign assist.** Until then the toggles are refused and stay off.
 
 ## Host leave and rejoin
 

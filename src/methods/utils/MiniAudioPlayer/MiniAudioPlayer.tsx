@@ -366,7 +366,8 @@ const MiniAudioPlayer: React.FC<MiniAudioPlayerOptions> = ({
           receiver?.getStats().then((stats) => {
             stats.forEach((report) => {
               if (report.type === "inbound-rtp" && report.kind === "audio") {
-                if (report.audioLevel) {
+                // 0 counts too: when nothing arrives any more, the person must not go on looking as if they were speaking.
+                if (typeof report.audioLevel === "number") {
                   averageLoudness = 127.5 + (report.audioLevel * 127.5);
                 }
               }

@@ -443,6 +443,7 @@ export const consumerResume = async ({
       // Create MiniAudioPlayer track (for non-translation audio)
       let nTrack = (
         <MiniAudioPlayerComponentToUse
+          key={`sound-${remoteProducerId}`}
           stream={nStream}
           remoteProducerId={remoteProducerId}
           parameters={parameters}

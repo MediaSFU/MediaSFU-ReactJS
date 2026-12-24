@@ -7,7 +7,8 @@ const agent = (value: string) => Object.defineProperty(navigator, 'userAgent', {
 
 class Track extends EventTarget {
   kind = 'audio'; enabled = true; muted = false; readyState = 'live'; stops = 0;
-  constructor(public id: string, public delivers = true) { super(); }
+  label: string;
+  constructor(public id: string, public delivers = true) { super(); this.label = `Mic ${id}`; }
   getSettings() { return { deviceId: 'mic-1', echoCancellation: true }; }
   getConstraints() { return { noiseSuppression: false }; }
   stop() { this.stops += 1; this.readyState = 'ended'; }
@@ -69,9 +70,14 @@ test('a frozen microphone is let go completely, taken again, and the others hear
   r.first.delivers = false;
   await r.pass(12000);
   expect(r.events).toEqual([
-    { state: 'stopped', cause: 'no-sound-data' }, { state: 'restarting', cause: 'no-sound-data', attempt: 1 },
-    { state: 'recovered', cause: 'no-sound-data', attempt: 1 },
+    { state: 'stopped', cause: 'no-sound-data', microphone: 'Mic first', secondsWithoutSound: expect.any(Number) },
+    { state: 'restarting', cause: 'no-sound-data', attempt: 1, microphone: 'Mic first' },
+    { state: 'recovered', cause: 'no-sound-data', attempt: 1, microphone: 'Mic fresh', secondsToResult: expect.any(Number) },
   ]);
+  expect(r.events[0].secondsWithoutSound).toBeGreaterThanOrEqual(5);
+  expect(r.events[0].secondsWithoutSound).toBeLessThan(8);
+  expect(r.events[2].secondsToResult).toBeGreaterThanOrEqual(1);
+  expect(r.events[2].secondsToResult).toBeLessThan(3);
   expect(r.first.stops).toBeGreaterThan(0);
   expect(r.producer.track).toBe(fresh);
   expect(r.state.localStream.getAudioTracks()).toEqual([fresh]);
@@ -113,7 +119,7 @@ test('a refused permission is not asked for three times', async () => {
   r.first.delivers = false;
   await r.pass(30000);
   expect(r.asked).toHaveLength(1);
-  expect(r.events[r.events.length - 1]).toEqual({ state: 'failed', cause: 'no-sound-data', error: 'NotAllowedError' });
+  expect(r.events[r.events.length - 1]).toMatchObject({ state: 'failed', cause: 'no-sound-data', error: 'NotAllowedError' });
 });
 
 test('a microphone that the device ends is taken again at once', async () => {
@@ -121,7 +127,7 @@ test('a microphone that the device ends is taken again at once', async () => {
   await r.pass(4000);
   r.first.readyState = 'ended';
   r.first.dispatchEvent(new Event('ended'));
-  await r.pass(3000);
+  await r.pass(4000);
   expect(r.names()).toEqual(['stopped', 'restarting', 'recovered']);
   expect(r.events[0].cause).toBe('ended');
 });
@@ -247,4 +253,14 @@ test('the audio session is set before the first capture, and an own choice stays
   await captureMicrophone({ getUserMedia: async () => new Stream([]) as any }, { audio: true });
   expect(session.type).toBe('playback');
   delete (navigator as any).audioSession;
+});
+
+test('the report says what the device tells about its sound', async () => {
+  Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto', state: 'active' } });
+  const r = await room([new Track('fresh')]);
+  await r.pass(4000);
+  r.first.delivers = false;
+  await r.pass(12000);
+  delete (navigator as any).audioSession;
+  expect(r.events[0].audioSession).toBe('play-and-record, active');
 });

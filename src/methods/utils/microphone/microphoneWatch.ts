@@ -20,6 +20,14 @@ export interface MicrophoneEvent {
   attempt?: number;
   /** The browser's name for the problem, for example `NotAllowedError`. */
   error?: string;
+  /** With `stopped`: how many seconds nothing had come when it was noticed. */
+  secondsWithoutSound?: number;
+  /** With `recovered` and `failed`: how many seconds after `stopped`, or after the tap. */
+  secondsToResult?: number;
+  /** The device's name for the microphone, for example "iPad Microphone" or a headset. */
+  microphone?: string;
+  /** What an iPhone or iPad says about the page's sound, where the browser tells: `play-and-record, active`. */
+  audioSession?: string;
 }
 
 interface ProducerLike {
@@ -60,7 +68,7 @@ const TIMING = {
   /** How long it may deliver nothing. Silence is data too, so quiet people are no problem. */
   still: 5000,
   /** The pause before each try: the device needs a moment to let the old microphone go. */
-  pauses: [500, 1500, 3000],
+  pauses: [1000, 2000, 3000],
   /** How long a new microphone has to show that it delivers. */
   prove: 3000,
 };
@@ -72,6 +80,12 @@ export interface MicrophoneWatch {
   restart: () => Promise<boolean>;
   stop: () => void;
 }
+
+const audioSession = (): string | undefined => {
+  const session = typeof navigator === 'undefined' ? undefined : (navigator as unknown as { audioSession?: { type?: string; state?: string } }).audioSession;
+  return session ? [session.type, session.state].filter(Boolean).join(', ') : undefined;
+};
+const inSeconds = (ms: number) => Math.round(ms / 100) / 10;
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
@@ -128,7 +142,18 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
   /** After a failure, or for the app's own sound: told once, then quiet until there is another track. */
   let told: MediaStreamTrack | null = null;
 
-  const tell = (event: MicrophoneEvent) => { if (!stopped) onEvent(event); };
+  let began = 0;
+
+  const tell = (event: MicrophoneEvent) => {
+    if (stopped) return;
+    const full = { ...event };
+    const name = heard?.label || getRoom().audioProducer?.track?.label;
+    const session = audioSession();
+    if (name) full.microphone = name;
+    if (session) full.audioSession = session;
+    if (event.state === 'recovered' || event.state === 'failed') full.secondsToResult = inSeconds(Date.now() - began);
+    onEvent(full);
+  };
   const wanted = (producer: ProducerLike) => {
     const room = getRoom();
     return !stopped && Boolean(room.audioAlreadyOn) && room.audioProducer === producer && !producer.closed && !producer.paused;
@@ -204,14 +229,17 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
   };
 
   const begin = (cause: MicrophoneCause) => {
+    if (!running && cause === 'request') began = Date.now();
     running ??= run(cause).finally(() => { running = null; last = null; });
     return running;
   };
 
   const trouble = (track: MediaStreamTrack, cause: MicrophoneCause) => {
+    const quiet = last ? inSeconds(Date.now() - last.since) : undefined;
     last = null;
     if (told === track) return;
-    tell({ state: 'stopped', cause });
+    began = Date.now();
+    tell({ state: 'stopped', cause, ...(quiet === undefined ? {} : { secondsWithoutSound: quiet }) });
     if (isOwnMicrophone(track)) void begin(cause);
     else told = track;
   };

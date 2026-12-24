@@ -290,10 +290,15 @@ const AudioGrid: React.FC<AudioGridOptions> = ({
     ...itemStyleOverrides,
   };
 
+  // Each player keeps its place by who it plays. By position, everybody behind a person who leaves would start again.
+  const used = new Set<React.Key>();
   const items = componentsToRender.map((component, index) => {
+    const own = React.isValidElement(component) ? component.key : null;
+    const key = own !== null && !used.has(own) ? own : `place-${index}`;
+    used.add(key);
     const defaultItem = (
       <div
-        key={index}
+        key={key}
         className={itemClassNames}
         style={itemStyle}
         {...restItemProps}
@@ -308,12 +313,12 @@ const AudioGrid: React.FC<AudioGridOptions> = ({
 
     if (React.isValidElement(renderedItem)) {
       return React.cloneElement(renderedItem, {
-        key: renderedItem.key ?? index,
+        key: renderedItem.key ?? key,
       });
     }
 
     return (
-      <React.Fragment key={index}>{renderedItem}</React.Fragment>
+      <React.Fragment key={key}>{renderedItem}</React.Fragment>
     );
   });
 

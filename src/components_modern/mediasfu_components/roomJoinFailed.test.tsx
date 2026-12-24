@@ -60,8 +60,11 @@ const rooms: [string, React.FC<any>][] = [
 describe.each(rooms)('%s room: the media server does not let the person in', (_name, Room) => {
   test.each([
     ['refuses', 'create', () => Promise.resolve({ success: false, reason: 'The room is full.' }), 'The room is full.'],
-    ['does not answer', 'create', () => Promise.reject(new Error('no answer')), 'Failed to join the room. Please check your connection and try again.'],
-    ['does not answer', 'join', () => Promise.reject(new Error('no answer')), 'Failed to join the room. Please check your connection and try again.'],
+    ['says why', 'create', () => Promise.reject(new Error('Host has not joined the room yet.')), 'Host has not joined the room yet.'],
+    ['finds a wrong value', 'create', () => Promise.reject({ success: false, reason: 'Invalid roomName' }), 'Invalid roomName'],
+    ['answers with something broken', 'create', () => Promise.reject(new TypeError('Cannot read properties of undefined')), 'Failed to join the room. Please check your connection and try again.'],
+    ['fails without a word', 'create', () => Promise.reject(undefined), 'Failed to join the room. Please check your connection and try again.'],
+    ['does not answer', 'join', () => Promise.reject(new Error('Room server did not respond to the join request.')), 'Room server did not respond to the join request.'],
   ] as const)('%s, action %s: told once, no second start, not the end of a call', async (_how, action, answer, message) => {
     mockAnswer = answer as never;
     const noUIPreJoinOptions = action === 'create' ? create : join;

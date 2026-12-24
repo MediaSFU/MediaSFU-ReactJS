@@ -510,7 +510,11 @@ const MediasfuChat: React.FC<MediasfuChatOptions> = ({
       // Handle and log errors during the joinRoom process
       console.log("error", error);
       // An app that listens is told below, once, and the room closes instead of staying on "Loading".
-      if (onPreJoinError && !localLink) return null;
+      if (onPreJoinError && !localLink) {
+        const { reason, message } = (error ?? {}) as { reason?: string; message?: string };
+        joinProblem.current = reason || (error instanceof TypeError ? "" : message) || "";
+        return null;
+      }
       throw new Error(
         "Failed to join the room. Please check your connection and try again."
       );
@@ -531,6 +535,7 @@ const MediasfuChat: React.FC<MediasfuChatOptions> = ({
   else if (wasInRoom.current) cameBack.current = true;
   // The same after a join that failed: this person never was in the room, so it is not the end of a call either.
   const joinFailed = useRef(false);
+  const joinProblem = useRef(""); // why, in the server's words
   const staysOut = !returnUI && (
     ((cameBack.current || joinFailed.current) && (Boolean(onRoomEnded) || noUIPreJoinOptions?.action === 'create'))
     || (joinFailed.current && Boolean(onPreJoinError))
@@ -3691,7 +3696,9 @@ const MediasfuChat: React.FC<MediasfuChatOptions> = ({
       // calling updateAndComplete(null) and keeping the pre-join spinner alive.
       const reason =
         data?.reason ||
+        joinProblem.current ||
         "Failed to join the room. Please check your connection and try again.";
+      joinProblem.current = "";
       joinFailed.current = true;
       wasInRoom.current = false;
       updateValidated(false);

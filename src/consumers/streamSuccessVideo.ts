@@ -1,3 +1,4 @@
+import { isDemo, isGivenUp, notSent, waitForDevice, wasSent } from './sendOutcome';
 import { Device, Producer, ProducerOptions, RtpCodecCapability } from "mediasoup-client/lib/types";
 import { Socket } from "socket.io-client";
 import { ConnectSendTransportVideoParameters, Participant, ShowAlert, CreateSendTransportParameters, ReorderStreamsParameters, SleepType, CreateSendTransportType, ConnectSendTransportVideoType, ReorderStreamsType, HParamsType, VParamsType } from "../@types/types";
@@ -262,7 +263,12 @@ export const streamSuccessVideo = async ({
     allowed = true;
     updateAllowed(allowed);
 
+    let sent = true;
+    let told = false;
     try {
+      // Before the join is finished there is no device yet, and the codec comes from it.
+      device = device ?? (await waitForDevice(parameters, 'video', videoTracked)) ?? null;
+
       if (islevel === "2") {
         params = shared || shareScreenStarted ? vParams : hParams;
         videoParamse = { ...params };
@@ -292,13 +298,16 @@ export const streamSuccessVideo = async ({
         await sleep({ ms: 500 });
         // Don't close modal here - let the modal's autoClickBackground flow handle completion
       } else {
-        if (!transportCreated) {
+        if (isDemo(parameters)) {
+          // The demo mode without a server: nothing is sent.
+        } else if (!transportCreated) {
           try {
-            await createSendTransport({
+            sent = await wasSent(createSendTransport({
               parameters: { ...parameters, videoParams },
               option: "video",
-            });
-          } catch { /* Handle error */}
+            }));
+          } catch {
+            sent = false; /* Handle error */}
         } else {
           try {
             videoProducer!.close();
@@ -311,11 +320,21 @@ export const streamSuccessVideo = async ({
         }
       }
     } catch (error) {
+      sent = false;
+      told = true;
       showAlert?.({
         message: (error as Error).message,
         type: "danger",
         duration: 3000,
       });
+    }
+
+    if (!sent) {
+      // Shown as on only when it is really sent. The flags stay as they are, so the next tap starts again.
+      if (isGivenUp(videoTracked)) return;
+      updateVideoAlreadyOn(false);
+      notSent({ kind: 'video', track: videoTracked, stream: localStream, told, showAlert });
+      return;
     }
 
     videoAlreadyOn = true;

@@ -1,3 +1,4 @@
+import { deviceOf, isDemo, waitForDevice, wasSent } from './sendOutcome';
 import { Device, Transport, DtlsParameters } from "mediasoup-client/lib/types";
 import { alertThrough, attachTransportRecovery, clearFailedSendState } from './transportRecovery';
 import { attachRelayFallback, showNetworkBlocked, transportOptionsWithRelay } from './relayFallback';
@@ -196,7 +197,7 @@ const createLocalSendTransport = async ({
 const createSendTransportNow = async ({
   option,
   parameters,
-}: CreateSendTransportOptions): Promise<void> => {
+}: CreateSendTransportOptions): Promise<boolean> => {
   try {
     // Destructure parameters
     let {
@@ -229,7 +230,7 @@ const createSendTransportNow = async ({
     // `transportCreated === true` while `producerTransport` was still null and
     // fail while trying to produce (most often when mic and camera were enabled
     // together from a custom UI).
-    await new Promise<void>((resolve, reject) => socket.emit(
+    return await new Promise<boolean>((resolve, reject) => socket.emit(
       "createWebRtcTransport",
       { consumer: false, islevel: islevel },
       async ({ params, ...relayOffer }: { params: any; [key: string]: any }) => {
@@ -250,7 +251,7 @@ const createSendTransportNow = async ({
         // room has nothing to attach a transport to, so there is nothing to do
         // but stop.
           if (!device) {
-            resolve();
+            resolve(false);
             return;
           }
 
@@ -306,16 +307,16 @@ const createSendTransportNow = async ({
         // Update transport creation state
           transportCreated = true;
           parameters = parameters.getUpdatedAllParams();
-          await connectSendTransport({
+          const sent = await wasSent(connectSendTransport({
             targetOption: "remote",
             option,
             parameters: {
               ...parameters,
               producerTransport,
             },
-          });
+          }));
           updateTransportCreated(transportCreated);
-          resolve();
+          resolve(sent);
         } catch (error) {
           reject(error);
         }
@@ -324,6 +325,7 @@ const createSendTransportNow = async ({
 
   } catch (error) {
     console.log("Error creating send transport:", error);
+    return false;
   }
 };
 
@@ -341,37 +343,45 @@ const producerFor = (params: any, option: CreateSendTransportOptions["option"]):
  * and camera started together, a rejoin during a toggle) would replace the first on the server and silence the
  * client's uplink. Later callers wait for the creation in flight and then produce their own media on that transport.
  */
-export const createSendTransport: CreateSendTransportType = async ({
+const send = async ({
   option,
   parameters,
-}: CreateSendTransportOptions): Promise<void> => {
+}: CreateSendTransportOptions): Promise<boolean> => {
   try {
+    // Turned on before the join is finished: it is sent as soon as the room is ready.
+    if (!deviceOf(parameters)) {
+      if (isDemo(parameters)) return true;
+      if (!(await waitForDevice(parameters, option))) return false;
+    }
+
     const current = parameters.getUpdatedAllParams();
     const socket = current.socket;
     const pending = pendingSendTransportCreation(socket);
 
     // Checked and claimed synchronously, so two callers in the same tick cannot both create.
     if (!pending && !(current.transportCreated && isOpen(current.producerTransport))) {
-      await trackSendTransportCreation(socket, () => createSendTransportNow({ option, parameters }));
-      return;
+      return await trackSendTransportCreation(socket, () => createSendTransportNow({ option, parameters }));
     }
 
     if (pending) await pending.catch(() => undefined);
     const latest = parameters.getUpdatedAllParams();
     if (!isOpen(latest.producerTransport)) {
       // The creation this caller waited for failed or the transport has closed: start again (still one at a time).
-      await createSendTransport({ option, parameters });
-      return;
+      return await send({ option, parameters });
     }
-    if (producerFor(latest, option)) return; // that media is already being sent
+    if (producerFor(latest, option)) return true; // that media is already being sent
 
     const connectSendTransport = latest.connectSendTransport ?? parameters.connectSendTransport;
-    await connectSendTransport({
+    return await wasSent(connectSendTransport({
       targetOption: "all",
       option,
       parameters: { ...latest, producerTransport: latest.producerTransport },
-    });
+    }));
   } catch (error) {
     console.log("Error creating send transport:", error);
+    return false;
   }
 };
+
+/** Resolves with `false` when nothing was sent. The declared type stays as it was, for functions that apps bring themselves. */
+export const createSendTransport: CreateSendTransportType = (options) => send(options) as Promise<unknown> as Promise<void>;

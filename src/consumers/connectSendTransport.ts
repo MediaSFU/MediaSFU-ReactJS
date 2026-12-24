@@ -79,7 +79,7 @@ export type ConnectSendTransportType = (options: ConnectSendTransportOptions) =>
  *   });
  */
 
-export const connectSendTransport = async ({ option, targetOption = "all", parameters }: ConnectSendTransportOptions): Promise<void> => {
+const connect = async ({ option, targetOption = "all", parameters }: ConnectSendTransportOptions): Promise<boolean> => {
   try {
     let {
       audioParams,
@@ -143,8 +143,12 @@ export const connectSendTransport = async ({ option, targetOption = "all", param
         parameters,
       });
     }
+    return true;
   } catch (error) {
     console.log("connectSendTransport error", error);
-    // throw error;
+    return false;
   }
 };
+
+/** Resolves with `false` when nothing was sent. */
+export const connectSendTransport: ConnectSendTransportType = (options) => connect(options) as Promise<unknown> as Promise<void>;

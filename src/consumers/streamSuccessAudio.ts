@@ -1,5 +1,6 @@
  
 
+import { isDemo, isGivenUp, notSent, wasSent } from './sendOutcome';
 import { Socket } from "socket.io-client";
 import { isOwnMicrophone } from "../methods/utils/microphone/microphoneCapture";
 import { ProducerOptions } from "mediasoup-client/lib/types";
@@ -230,6 +231,8 @@ export const streamSuccessAudio = async ({
   updateDefAudioID(defAudioID);
   updateUserDefaultAudioInputDevice(userDefaultAudioInputDevice);
 
+  let sent = true;
+  let told = false;
   try {
     params = aParams;
     audioParamse = { ...params };
@@ -240,16 +243,19 @@ export const streamSuccessAudio = async ({
     };
     updateAudioParams(audioParams);
 
-    if (!transportCreated) {
+    if (isDemo(parameters)) {
+      // The demo mode without a server: nothing is sent.
+    } else if (!transportCreated) {
       try {
-        await createSendTransport({
+        sent = await wasSent(createSendTransport({
           parameters: {
             ...parameters,
             audioParams: audioParams,
           },
           option: "audio",
-        });
+        }));
       } catch (error) {
+        sent = false;
         console.error("Error creating transport:", error);
       }
     } else {
@@ -267,6 +273,8 @@ export const streamSuccessAudio = async ({
       }
     }
   } catch (error: any) {
+    sent = false;
+    told = true;
     if (showAlert) {
       showAlert({
         message: error.message,
@@ -274,6 +282,15 @@ export const streamSuccessAudio = async ({
         duration: 3000,
       });
     }
+  }
+
+  if (!sent) {
+    // Shown as on only when it is really sent. The flags stay as they are, so the next tap starts again.
+    const track = audioParams?.track as MediaStreamTrack | undefined;
+    if (isGivenUp(track)) return;
+    updateAudioAlreadyOn(false);
+    notSent({ kind: 'audio', track, stream: localStream, told, stop: isOwnMicrophone(track), showAlert });
+    return;
   }
 
   audioAlreadyOn = true;

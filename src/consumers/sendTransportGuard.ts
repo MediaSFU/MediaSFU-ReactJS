@@ -11,14 +11,14 @@
  */
 
 // Keyed by the socket object: one creation per socket, released as soon as it settles.
-const pendingCreations = new WeakMap<object, Promise<void>>();
+const pendingCreations = new WeakMap<object, Promise<unknown>>();
 
 /** The send-transport creation in flight for this socket, if any. */
-export const pendingSendTransportCreation = (socket: object | null | undefined): Promise<void> | undefined =>
+export const pendingSendTransportCreation = (socket: object | null | undefined): Promise<unknown> | undefined =>
   (socket ? pendingCreations.get(socket) : undefined);
 
 /** Runs `create` as the only send-transport creation for this socket until it settles. */
-export const trackSendTransportCreation = (socket: object | null | undefined, create: () => Promise<void>): Promise<void> => {
+export const trackSendTransportCreation = <T>(socket: object | null | undefined, create: () => Promise<T>): Promise<T> => {
   if (!socket) return create();
   const running = create();
   pendingCreations.set(socket, running);

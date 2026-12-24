@@ -1,5 +1,6 @@
  
 
+import { isDemo, isGivenUp, notSent, wasSent } from './sendOutcome';
 import { Socket } from "socket.io-client";
 import { connectSendTransportScreenAudio } from "./connectSendTransportScreenAudio";
 import {
@@ -164,13 +165,18 @@ export const streamSuccessScreen = async ({
   localStreamScreen = stream;
   updateLocalStreamScreen(localStreamScreen);
 
+  const screenTrack = localStreamScreen.getVideoTracks()[0];
+  let sent = true;
+  let told = false;
   try {
     // Create transport if not created else connect transport
-    if (!transportCreated) {
-      await createSendTransport({
+    if (isDemo(parameters)) {
+      // The demo mode without a server: nothing is sent.
+    } else if (!transportCreated) {
+      sent = await wasSent(createSendTransport({
         option: "screen",
         parameters: { ...parameters, localStreamScreen },
-      });
+      }));
     } else {
       await connectSendTransportScreen({
         stream: localStreamScreen,
@@ -178,24 +184,38 @@ export const streamSuccessScreen = async ({
       });
     }
 
-    // Alert the socket that you are sharing the screen
-    socket.emit("startScreenShare");
+    if (sent) {
+      // Alert the socket that you are sharing the screen
+      socket.emit("startScreenShare");
 
-    // Share the screen's audio too, when the browser captured it and the server supports it.
-    try {
-      await connectSendTransportScreenAudio({
-        stream: localStreamScreen,
-        parameters: getUpdatedAllParams() as any,
-      });
-    } catch (error) {
-      console.log("Screen audio not shared:", error);
+      // Share the screen's audio too, when the browser captured it and the server supports it.
+      try {
+        await connectSendTransportScreenAudio({
+          stream: localStreamScreen,
+          parameters: getUpdatedAllParams() as any,
+        });
+      } catch (error) {
+        console.log("Screen audio not shared:", error);
+      }
     }
   } catch (error: any) {
+    sent = false;
+    told = true;
     showAlert?.({
       message: error.message,
       type: "danger",
       duration: 3000,
     });
+  }
+
+  if (!sent) {
+    // Shown as shared only when it is really sent. The flags stay as they are, so the next try starts again.
+    const givenUp = isGivenUp(screenTrack);
+    localStreamScreen.getTracks().forEach((track) => track.stop());
+    updateLocalStreamScreen(null);
+    if (screenAction === true) updateScreenAction(false);
+    if (!givenUp) notSent({ kind: 'screen', told, showAlert });
+    return;
   }
 
   // Re-update the screen display

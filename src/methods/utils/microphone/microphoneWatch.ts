@@ -22,6 +22,8 @@ export interface MicrophoneEvent {
   error?: string;
   /** With `stopped`: how many seconds nothing had come when it was noticed. */
   secondsWithoutSound?: number;
+  /** With `stopped`: true when the own camera, the players or the people had changed just before. */
+  afterChange?: boolean;
   /** With `recovered` and `failed`: how many seconds after `stopped`, or after the tap. */
   secondsToResult?: number;
   /** The device's name for the microphone, for example "iPad Microphone" or a headset. */
@@ -47,6 +49,11 @@ export interface MicrophoneRoom extends MicrophoneHolders {
   localAudioProducer?: ProducerLike | null;
   producerTransport?: { connectionState?: string } | null;
   mediaDevices?: MediaDevicesLike;
+  /** Read only to see that something changed around the microphone. */
+  videoAlreadyOn?: boolean;
+  audioOnlyStreams?: unknown[];
+  allVideoStreams?: unknown[];
+  participants?: Array<{ muted?: boolean; videoOn?: boolean }>;
   audioParams?: any;
   updateLocalStream?: (stream: MediaStream | null) => void;
   updateLocalStreamAudio?: (stream: MediaStream | null) => void;
@@ -64,9 +71,17 @@ export interface MicrophoneWatchOptions {
 
 const TIMING = {
   /** How often the microphone is looked at. */
-  every: 2000,
+  every: 1000,
   /** How long it may deliver nothing. Silence is data too, so quiet people are no problem. */
   still: 5000,
+  /**
+   * The same shortly after a change, on Safari and the iPhone: they rearrange the sound of the page when the own camera stops or
+   * somebody's sound starts or ends, and that is when a microphone was seen to stand still. Other browsers can pause for
+   * a second or two with a wireless headset, so they keep the longer time.
+   */
+  stillAfterChange: 2000,
+  /** How long "shortly after" is. */
+  alert: 10000,
   /** The pause before each try: the device needs a moment to let the old microphone go. */
   pauses: [1000, 2000, 3000],
   /** How long a new microphone has to show that it delivers. */
@@ -131,10 +146,12 @@ export const renewMicrophone = async (room: MicrophoneRoom): Promise<void> => {
  * the app publishes itself.
  */
 export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: MicrophoneWatchOptions): MicrophoneWatch => {
-  const { every, still, pauses, prove } = { ...TIMING, ...timing };
+  const { every, still, stillAfterChange, alert, pauses, prove } = { ...TIMING, ...timing };
   const hidden = isHidden ?? (() => typeof document !== 'undefined' && document.visibilityState === 'hidden');
   let last: { producer: ProducerLike; track: MediaStreamTrack; seconds: number; since: number } | null = null;
   let looked = 0;
+  let around = '';
+  let alertUntil = 0;
   let running: Promise<boolean> | null = null;
   let stopped = false;
   let looking = false;
@@ -157,6 +174,18 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
   const wanted = (producer: ProducerLike) => {
     const room = getRoom();
     return !stopped && Boolean(room.audioAlreadyOn) && room.audioProducer === producer && !producer.closed && !producer.paused;
+  };
+
+  const beAlert = () => { if (isWebKit()) alertUntil = Date.now() + alert; };
+  /** The own camera, the players and the people. A change here is when the device rearranges its sound. */
+  const noticeChanges = (room: MicrophoneRoom) => {
+    const people = room.participants ?? [];
+    const next = [
+      Boolean(room.videoAlreadyOn), room.audioOnlyStreams?.length, room.allVideoStreams?.length, people.length,
+      people.filter((person) => person.muted === false).length, people.filter((person) => person.videoOn).length,
+    ].join();
+    if (around && next !== around) beAlert();
+    around = next;
   };
 
   const onEnded = () => { void check(); };
@@ -239,7 +268,7 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
     last = null;
     if (told === track) return;
     began = Date.now();
-    tell({ state: 'stopped', cause, ...(quiet === undefined ? {} : { secondsWithoutSound: quiet }) });
+    tell({ state: 'stopped', cause, ...(quiet === undefined ? {} : { secondsWithoutSound: quiet }), ...(began < alertUntil ? { afterChange: true } : {}) });
     if (isOwnMicrophone(track)) void begin(cause);
     else told = track;
   };
@@ -252,6 +281,7 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
       const producer = room.audioProducer;
       const track = producer?.track ?? null;
       listen(track);
+      noticeChanges(room);
       if (!producer || !track || !wanted(producer) || !track.enabled || hidden()) { last = null; return; }
       if (track.readyState === 'ended') { trouble(track, 'ended'); return; }
       const connection = room.producerTransport?.connectionState;
@@ -268,7 +298,7 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
       }
       // The page itself stood still: that proves nothing about the microphone.
       if (slept) { last.since = now; return; }
-      if (now - last.since >= still && wanted(producer)) trouble(track, 'no-sound-data');
+      if (now - last.since >= (now < alertUntil ? stillAfterChange : still) && wanted(producer)) trouble(track, 'no-sound-data');
     } catch {
       last = null;
     } finally {
@@ -276,10 +306,21 @@ export const watchMicrophone = ({ getRoom, onEvent, isHidden, timing }: Micropho
     }
   }
 
+  // Headphones in or out, and the device taking or giving back the sound, rearrange it, too.
+  const devices = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+  const session = typeof navigator === 'undefined' ? undefined : (navigator as unknown as { audioSession?: EventTarget }).audioSession;
+  devices?.addEventListener?.('devicechange', beAlert);
+  session?.addEventListener?.('statechange', beAlert);
   const timer = setInterval(() => { void check(); }, every);
   return {
     check,
     restart: () => { told = null; return begin('request'); },
-    stop: () => { stopped = true; clearInterval(timer); listen(null); },
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+      devices?.removeEventListener?.('devicechange', beAlert);
+      session?.removeEventListener?.('statechange', beAlert);
+      listen(null);
+    },
   };
 };

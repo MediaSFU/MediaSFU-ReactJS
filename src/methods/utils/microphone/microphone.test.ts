@@ -264,3 +264,60 @@ test('the report says what the device tells about its sound', async () => {
   delete (navigator as any).audioSession;
   expect(r.events[0].audioSession).toBe('play-and-record, active');
 });
+
+describe('shortly after a change on an iPad', () => {
+  const changes: [string, (r: any) => void][] = [
+    ['the own camera goes off', (r) => { r.state.videoAlreadyOn = false; }],
+    ['somebody joins and a player starts', (r) => { r.state.participants = [{}, {}]; r.state.audioOnlyStreams = [1]; }],
+    ['somebody turns the camera and the microphone off', (r) => { r.state.participants = [{ muted: true, videoOn: false }]; }],
+  ];
+  const start = async (...next: any[]) => {
+    const r = await room(next);
+    Object.assign(r.state, { videoAlreadyOn: true, participants: [{ muted: false, videoOn: true }], audioOnlyStreams: [] });
+    await r.pass(5000);
+    return r;
+  };
+  test.each(changes)('%s: a frozen microphone is noticed within three and a half seconds', async (_name, change) => {
+    const r = await start(new Track('fresh'));
+    change(r);
+    r.first.delivers = false;
+    await r.pass(3500);
+    expect(r.names()[0]).toBe('stopped');
+    expect(r.events[0].afterChange).toBe(true);
+    expect(r.events[0].secondsWithoutSound).toBeLessThan(3.6);
+    await r.pass(6000);
+    expect(r.names()).toEqual(['stopped', 'restarting', 'recovered']);
+  });
+  test.each(changes)('%s, and the microphone goes on: nothing happens', async (_name, change) => {
+    const r = await start(new Track('fresh'));
+    change(r);
+    await r.pass(20000);
+    expect(r.events).toEqual([]);
+  });
+  test('a gap of a good second is no reason', async () => {
+    const r = await start(new Track('fresh'));
+    r.state.videoAlreadyOn = false;
+    r.first.delivers = false;
+    await r.pass(1500);
+    r.first.delivers = true;
+    await r.pass(10000);
+    expect(r.events).toEqual([]);
+  });
+  test('later, and in other browsers, the longer time counts', async () => {
+    const r = await start(new Track('fresh'));
+    r.state.videoAlreadyOn = false;
+    await r.pass(12000);
+    r.first.delivers = false;
+    await r.pass(4500);
+    expect(r.events).toEqual([]);
+    agent(CHROME);
+    const chrome = await start(new Track('fresh'));
+    chrome.state.videoAlreadyOn = false;
+    chrome.first.delivers = false;
+    await chrome.pass(4500);
+    expect(chrome.events).toEqual([]);
+    await chrome.pass(2500);
+    expect(chrome.names()[0]).toBe('stopped');
+    expect(chrome.events[0].afterChange).toBeUndefined();
+  });
+});

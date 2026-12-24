@@ -28,6 +28,7 @@ export const RoomAudioCard: React.FC<ModernAudioCardOptions> = (props) => {
       customStyle={style}
       barColor={isDarkMode === false ? MediasfuColors.primary : MediasfuColors.primaryDark}
       nameShadow={isDarkMode !== false}
+      speakingColor={MediasfuColors.roomAccent(isDarkMode !== false)}
       // In the grid the counter of people sits at the top right. The large card has it at the bottom left.
       infoPosition={showControls ? 'bottomLeft' : props.infoPosition}
     />
@@ -35,7 +36,11 @@ export const RoomAudioCard: React.FC<ModernAudioCardOptions> = (props) => {
 };
 
 export const RoomVideoCard: React.FC<React.ComponentProps<typeof ModernVideoCard>> = (props) => (
-  <ModernVideoCard {...props} customStyle={useCardStyle(props.customStyle, props.isDarkMode)} />
+  <ModernVideoCard
+    {...props}
+    customStyle={useCardStyle(props.customStyle, props.isDarkMode)}
+    speakingColor={MediasfuColors.roomAccent(props.isDarkMode !== false)}
+  />
 );
 
 export const RoomMiniCard: React.FC<React.ComponentProps<typeof ModernMiniCard>> = (props) => (

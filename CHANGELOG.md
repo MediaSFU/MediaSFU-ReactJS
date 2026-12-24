@@ -7,7 +7,7 @@
 - **When one person leaves, the sound of the others goes on.** Their players used to start again for a moment.
 - **Turning the microphone on again takes a new one** when the old one has ended or stands still, and choosing another microphone in Safari lets the old one go first.
 - **`config` for the usual changes:** your logo, two colors, the buttons to hide, light or dark, and whether the microphone and camera start on. It works on `MediasfuRoom` and on `ModernMediasfuGeneric`. Without it, nothing looks different.
-- **Voices in your color.** In a room with `config`, the voice bars take your accent color, names in an audio room have their own corner, and cards on a light page have a soft edge.
+- **Voices in your color.** In a room with `config`, the voice bars and the frame around the person who speaks take your accent color, names in an audio room have their own corner, and cards on a light page have a soft edge.
 - **Less to download, with the same code.** A page with the ready room starts with about 298 KB instead of 362 (compressed, React included): menu, chat, recording and the other windows load when someone opens them. Your own screens on `useMediasfuHeadless` need 79 KB, and a single function like `joinRoomOnMediaSFU` 3 KB instead of 141.
 - **Styles that stay in the room.** `import 'mediasfu-reactjs/room.css'` has 7 KB instead of 34 and leaves the buttons, links and headings of your page alone. `dist/main.css` stays as it is.
 - **Two more doors, if you like clear imports:** `mediasfu-reactjs/headless` and `mediasfu-reactjs/methods`.

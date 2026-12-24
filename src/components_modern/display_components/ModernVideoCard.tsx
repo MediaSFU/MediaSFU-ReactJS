@@ -60,6 +60,8 @@ export interface ModernVideoCardOptions extends VideoCardOptions {
   liveSubtitle?: LiveSubtitle | null | (() => LiveSubtitle | null);
   /** Whether to show subtitles on this card */
   showSubtitles?: boolean;
+  /** The frame around the card while this person speaks. Default: green. */
+  speakingColor?: string;
 }
 
 export type ModernVideoCardType = (options: ModernVideoCardOptions) => React.JSX.Element;
@@ -71,6 +73,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
   customStyle,
   name,
   barColor = MediasfuColors.primary,
+  speakingColor = MediasfuColors.success,
   textColor = '#FFFFFF',
   // imageSource, roundedImage, imageStyle - reserved for future avatar fallback
   remoteProducerId,
@@ -406,7 +409,7 @@ const ModernVideoCardComponent: React.FC<ModernVideoCardOptions> = ({
     overflow: 'hidden',
     backgroundColor: backgroundColor || (isDarkMode ? MediasfuColors.backgroundDark : '#F1F5F9'),
     boxShadow: showWaveform
-      ? `0 0 0 2.5px ${MediasfuColors.success}, ${MediasfuColors.elevation(2, isDarkMode)}`
+      ? `0 0 0 2.5px ${speakingColor}, ${MediasfuColors.elevation(2, isDarkMode)}`
       : MediasfuColors.elevation(2, isDarkMode),
     transform: isMounted
       ? (isHovered ? 'scale(1.01)' : 'scale(1)')
@@ -670,6 +673,7 @@ const arePropsEqual = (
     prev.forceFullDisplay !== next.forceFullDisplay ||
     prev.doMirror !== next.doMirror ||
     prev.barColor !== next.barColor ||
+    prev.speakingColor !== next.speakingColor ||
     prev.textColor !== next.textColor ||
     prev.backgroundColor !== next.backgroundColor ||
     prev.showControls !== next.showControls ||

@@ -38,9 +38,39 @@ export interface RoomColors {
 /** What `applyRoomColors` changed, to put it back. */
 let replaced: Record<string, string> | null = null;
 let appliedKey = '';
+let ownAccent = false;
 
 export class MediasfuColors {
   private constructor() {}
+
+  /**
+   * Your accent color for a line on the room's background, or undefined when the room has none of its own. When the two are
+   * too close, it gets lighter on a dark room and darker on a light one, until the line is clear to see (3 to 1).
+   */
+  static roomAccent(isDarkMode = true): string | undefined {
+    if (!ownAccent) return undefined;
+    const page = isDarkMode ? this.backgroundDark : this.background;
+    let line: string = isDarkMode ? this.primaryDark : this.primary;
+    for (let step = 0; step < 12 && this.contrast(line, page) < 3; step += 1) {
+      line = this.mixColors(line, isDarkMode ? '#FFFFFF' : '#000000', 0.15);
+    }
+    return line;
+  }
+
+  /** How well two colors can be told apart, from 1 (the same) to 21 (black and white). */
+  private static contrast(one: string, two: string): number {
+    const light = (color: string) => {
+      const rgb = this.hexToRgb(color);
+      if (!rgb) return 0;
+      const [r, g, b] = [rgb.r, rgb.g, rgb.b].map((part) => {
+        const value = part / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [more, less] = [light(one), light(two)].sort((a, b) => b - a);
+    return (more + 0.05) / (less + 0.05);
+  }
 
   /**
    * Mixes the palette from your colors, for every room on the page. Call it before the room draws; without colors it puts
@@ -53,9 +83,11 @@ export class MediasfuColors {
     if (replaced) Object.assign(palette, replaced);
     replaced = null;
     appliedKey = key;
+    ownAccent = false;
 
     const next: Record<string, string> = {};
     if (accent && this.hexToRgb(accent)) {
+      ownAccent = true;
       const darker = (amount: number) => this.mixColors(accent, '#000000', amount);
       const lighter = (amount: number) => this.mixColors(accent, '#FFFFFF', amount);
       Object.assign(next, {

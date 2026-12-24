@@ -53,6 +53,8 @@ export interface ModernAudioCardOptions extends AudioCardOptions {
   showSubtitles?: boolean;
   /** Dark shadow behind the name, for a name on a picture. Default true. */
   nameShadow?: boolean;
+  /** The frame around the card while this person speaks. Default: green. */
+  speakingColor?: string;
 }
 
 export type ModernAudioCardType = (options: ModernAudioCardOptions) => React.JSX.Element;
@@ -67,6 +69,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
   barColor = MediasfuColors.primary,
   textColor = '#FFFFFF',
   nameShadow = true,
+  speakingColor = MediasfuColors.success,
   imageSource,
   // roundedImage is inherited but not used - ModernMiniCard always uses circular
   showControls = true,
@@ -251,7 +254,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
       ? 'linear-gradient(135deg, #1A1A2E 0%, #16213E 50%, #0F3460 100%)'
       : 'linear-gradient(135deg, #F8F9FA 0%, #E9ECEF 50%, #DEE2E6 100%)'),
     boxShadow: showWaveform
-      ? `0 0 0 2.5px ${MediasfuColors.success}, ${MediasfuColors.elevation(2, isDarkMode)}`
+      ? `0 0 0 2.5px ${speakingColor}, ${MediasfuColors.elevation(2, isDarkMode)}`
       : MediasfuColors.elevation(2, isDarkMode),
     transform: isMounted
       ? (isHovered ? 'scale(1.02)' : 'scale(1)')

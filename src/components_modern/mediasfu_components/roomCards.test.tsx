@@ -46,3 +46,31 @@ test.each([['audio', RoomAudioCard], ['mini', RoomMiniCard], ['video', RoomVideo
     expect(mockGiven.customStyle.border).toBe('2px solid rgba(255, 255, 255, 0.2)');
   },
 );
+
+test.each([['audio', RoomAudioCard], ['video', RoomVideoCard]] as Array<[string, React.FC<any>]>)(
+  'the frame around the person who speaks takes the accent color, and stays green without one: %s', (_, Card) => {
+    MediasfuColors.applyRoomColors({ accent: '#b45309', background: '#fffaf3' });
+    render(<Card {...stage(true)} />);
+    expect(mockGiven.speakingColor).toBe('#b45309');
+    render(<Card {...stage(false)} />);
+    expect(mockGiven.speakingColor).toBe(MediasfuColors.primaryDark);
+    MediasfuColors.applyRoomColors({ background: '#fffaf3' });
+    render(<Card {...stage(true)} />);
+    expect(mockGiven.speakingColor).toBeUndefined();
+  },
+);
+
+test.each([
+  ['almost the dark background', { accent: '#0a1c24', background: '#06121a' }, false],
+  ['almost the light background', { accent: '#fff3e0', background: '#fffaf3' }, true],
+  ['a usual brand color', { accent: '#0f766e', background: '#06121a' }, false],
+] as Array<[string, object, boolean]>)('the frame can always be seen: %s', (_, colors, light) => {
+  MediasfuColors.applyRoomColors(colors);
+  render(<RoomVideoCard {...stage(light)} />);
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [a, b] = [luminance(mockGiven.speakingColor), luminance((colors as any).background)].sort((x, y) => y - x);
+  expect((a + 0.05) / (b + 0.05)).toBeGreaterThanOrEqual(3);
+});

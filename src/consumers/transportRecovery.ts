@@ -1,7 +1,26 @@
 /**
  * Bounded ICE recovery shared by sending and receiving transports.
  * Keeps tracks/producers alive while ICE is restarted on both endpoints.
+ *
+ * A browser reports `failed` about 17 s after the last packet, but
+ * the control socket can outlive the media by 45 s (Socket.IO's default ping interval plus timeout). Two tries ended
+ * about 30 s after the loss and closed a connection that would have come back. When the socket itself goes, this
+ * stops: the reconnect then rejoins and builds new transports.
+ *
+ * As long as the control socket lives and the server still knows the transport, giving up helps nobody: the server
+ * keeps the old microphone and answers a new one with it, so a second transport stays silent. After the quick tries this
+ * therefore goes on slowly, and the person is told. It ends at once when the server says that the transport is gone, after
+ * four refusals in a row, and otherwise after ten minutes.
  */
+const MAX_ATTEMPTS = 4;
+// The server accepts one restart per transport every two seconds.
+const PAUSES_MS = [2100, 4000, 6000];
+const SLOW_PAUSE_MS = 10000;
+const GIVE_UP_AFTER_MS = 10 * 60 * 1000;
+// After an outage on the server's side everybody in a room loses the connection in the same second. Each wait is up to
+// half as long again, at random, so that they don't all ask at once.
+const spread = (ms: number) => Math.round(ms * (1 + Math.random() / 2));
+
 /**
  * Why recovery ended: 'failed' after bounded ICE restarts did not reconnect;
  * 'gone' when the server reports the transport no longer exists (it closed
@@ -13,36 +32,62 @@ export type TransportRecoveryFailure = 'failed' | 'gone';
 /** Server acknowledgement for a transport it no longer holds for this socket. */
 export const TRANSPORT_GONE_ERROR = 'Transport unavailable';
 
-/**
- * A browser reports `failed` about 17 seconds after the last packet, but the control socket can outlive the media by 45
- * seconds. Fewer tries closed a connection that would have come back. When the socket itself goes, recovery stops: the
- * reconnect then rejoins and builds new transports.
- */
-const MAX_ATTEMPTS = 4;
-/** The server accepts one restart per transport every two seconds. */
-const PAUSES_MS = [2100, 4000, 6000];
+type Notify = (alert: { message: string; type: 'danger' | 'success'; duration: number }) => void;
+export const LOST_MESSAGE = 'Connection lost. Others may not hear or see you. Reconnecting...';
+export const BACK_MESSAGE = 'You are connected again.';
+// One person has one connection for sending and several for listening: one message for all of them together.
+const lostTransports = new Set<object>();
+let lostToldAt = 0;
+const tellLost = (transport: object, notify?: Notify) => {
+  lostTransports.add(transport);
+  if (Date.now() - lostToldAt < 15000) return;
+  lostToldAt = Date.now();
+  try { notify?.({ message: LOST_MESSAGE, type: 'danger', duration: 15000 }); } catch (_) { /* The app's alert must not stop the repair. */ }
+};
+const forgetLost = (transport: object, notify?: Notify) => {
+  if (!lostTransports.delete(transport) || lostTransports.size) return;
+  lostToldAt = 0;
+  try { notify?.({ message: BACK_MESSAGE, type: 'success', duration: 4000 }); } catch (_) { /* As above. */ }
+};
+
+/** Says something through the room's alert of the moment, not through the one from the start of the call. */
+export const alertThrough = (parameters: any): Notify => (alert) => {
+  const live = parameters.getCurrentParams?.() ?? parameters.getUpdatedAllParams?.() ?? parameters;
+  live.showAlert?.(alert);
+};
 
 export function attachTransportRecovery(
   transport: any,
   socket: any,
   onFailure: (reason: TransportRecoveryFailure) => void,
+  notify?: Notify,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let recovering = false;
   let attempts = 0;
+  let refusals = 0;
   let gone = false;
+  let lostAt = 0;
   const socketId = socket.id;
   const listeners: Array<() => void> = [];
   const report = (state: string) => {
     transport.appData = { ...transport.appData, recoveryState: state };
     transport.observer?.emit('recoverychange', state);
   };
+  const back = () => {
+    attempts = 0;
+    refusals = 0;
+    lostAt = 0;
+    report('connected');
+    forgetLost(transport, notify);
+  };
   const clearTimer = () => { if (timer) clearTimeout(timer); timer = undefined; };
   const current = () => !disposed && !transport.closed && socket.connected !== false && socket.id === socketId;
   const dispose = () => {
     disposed = true;
     clearTimer();
+    forgetLost(transport);
     listeners.splice(0).forEach(cancel => cancel());
     socket.off?.('disconnect', dispose);
     transport.off?.('connectionstatechange', changed);
@@ -76,14 +121,14 @@ export function attachTransportRecovery(
     if (!current() || recovering) return;
     recovering = true;
     report('recovering');
+    if (!lostAt) lostAt = Date.now();
     try {
-      while (current() && attempts < MAX_ATTEMPTS && !gone) {
+      while (current() && !gone && refusals < MAX_ATTEMPTS && (attempts < MAX_ATTEMPTS || Date.now() - lostAt < GIVE_UP_AFTER_MS)) {
         // Connectivity may return during retry backoff. Do not restart a
         // working connection; an already-requested restart still completes
         // below so the client applies the server's new ICE parameters.
         if (transport.connectionState === 'connected') {
-          attempts = 0;
-          report('connected');
+          back();
           return;
         }
         attempts++;
@@ -103,8 +148,13 @@ export function attachTransportRecovery(
             listeners.push(cancel);
             socket.emit('transport-restart-ice', { transportId: transport.id }, (response: any) => {
               if (response?.error === TRANSPORT_GONE_ERROR) gone = true;
-              if (!response?.iceParameters || response.error) finish(new Error(response?.error || 'Invalid ICE response'));
-              else finish(undefined, response.iceParameters);
+              if (!response?.iceParameters || response.error) {
+                refusals++;
+                finish(new Error(response?.error || 'Invalid ICE response'));
+              } else {
+                refusals = 0;
+                finish(undefined, response.iceParameters);
+              }
             });
           });
           if (!current()) return;
@@ -129,17 +179,20 @@ export function attachTransportRecovery(
           if (!current()) return;
           await waitConnected();
           if (!current()) return;
-          attempts = 0;
-          report('connected');
+          back();
           return;
         } catch (_) {
           if (!current()) return;
           if (transport.connectionState === 'connected') {
-            attempts = 0;
-            report('connected');
+            back();
             return;
           }
-          if (attempts < MAX_ATTEMPTS && !gone) {
+          if (gone) continue;
+          if (attempts >= MAX_ATTEMPTS && refusals < MAX_ATTEMPTS) {
+            report('lost');
+            tellLost(transport, notify);
+          }
+          if (refusals < MAX_ATTEMPTS) {
             // Respect the server's restart throttle, including
             // immediate acknowledgement failures. Teardown cancels the wait.
             await new Promise<void>(resolve => {
@@ -149,7 +202,7 @@ export function attachTransportRecovery(
                 if (i >= 0) listeners.splice(i, 1);
                 resolve();
               };
-              const delay = setTimeout(cancel, PAUSES_MS[Math.min(attempts, PAUSES_MS.length) - 1]);
+              const delay = setTimeout(cancel, spread(PAUSES_MS[attempts - 1] ?? SLOW_PAUSE_MS));
               listeners.push(cancel);
             });
           }
@@ -164,11 +217,11 @@ export function attachTransportRecovery(
     if (disposed) return;
     if (state === 'connected') {
       clearTimer();
-      if (!recovering) { attempts = 0; report('connected'); }
+      if (!recovering) back();
     } else if (state === 'disconnected') {
       if (recovering || timer) return;
       report('waiting');
-      timer = setTimeout(() => { timer = undefined; void restart(); }, 3000);
+      timer = setTimeout(() => { timer = undefined; void restart(); }, spread(3000));
     } else if (state === 'failed') {
       clearTimer();
       void restart();

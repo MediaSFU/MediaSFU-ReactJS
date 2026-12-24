@@ -1,5 +1,5 @@
 import { Socket } from "socket.io-client";
-import { attachTransportRecovery } from './transportRecovery';
+import { alertThrough, attachTransportRecovery } from './transportRecovery';
 import { attachRelayFallback, showNetworkBlocked, transportOptionsWithRelay } from './relayFallback';
 import { ReorderStreamsParameters, ReorderStreamsType, ConnectRecvTransportType,
    ConnectRecvTransportParameters, CreateWebRTCTransportResponse } from "../@types/types";
@@ -192,7 +192,7 @@ export const signalNewConsumerTransport = async ({
               live.showAlert?.({ message: 'A remote media connection could not recover. Rejoin to restore it.', type: 'danger', duration: 10000 });
             }
             void Promise.resolve(reorderStreams({ add: Boolean(lock_screen), parameters })).catch(() => {});
-          });
+          }, alertThrough(parameters));
 
           // Connect the receiving transport
           await connectRecvTransport({

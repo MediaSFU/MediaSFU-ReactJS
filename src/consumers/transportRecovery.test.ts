@@ -111,7 +111,8 @@ describe('transport recovery', () => {
     jest.advanceTimersByTime(2100);
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(request).toHaveBeenCalledTimes(2);
-    expect(failed).toHaveBeenCalledTimes(1);
+    expect(failed).not.toHaveBeenCalled();
+    expect(transport.closed).toBe(false);
   });
   it('bounds rejected restarts and clears state exactly once', async () => {
     const { transport, socket } = fixture();
@@ -122,15 +123,34 @@ describe('transport recovery', () => {
     transport.emit('connectionstatechange', 'failed');
     for (let i = 0; i < 10; i++) await Promise.resolve();
     expect(request).toHaveBeenCalledTimes(1);
-    jest.advanceTimersByTime(2100);
-    for (let i = 0; i < 10; i++) await Promise.resolve();
-    expect(request).toHaveBeenCalledTimes(2);
+    for (const [pause, count] of [[2100, 2], [4000, 3], [6000, 4]]) {
+      jest.advanceTimersByTime(pause - 1);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(request).toHaveBeenCalledTimes(count - 1);
+      jest.advanceTimersByTime(1);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect(request).toHaveBeenCalledTimes(count);
+    }
     expect(failed).toHaveBeenCalledTimes(1);
     expect(failed).toHaveBeenCalledWith('failed');
     expect(transport.closed).toBe(true);
     expect(transport.appData.recoveryState).toBe('failed');
     transport.emit('connectionstatechange', 'failed');
-    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+  it('keeps the connection when the network is away for most of a minute', async () => {
+    const { transport, socket } = fixture();
+    const failed = jest.fn();
+    transport.connectionState = 'failed';
+    let tries = 0;
+    socket.on('transport-restart-ice', (_payload: unknown, ack: any) => { tries += 1; if (tries === 4) ack({ iceParameters: { usernameFragment: 'new' } }); });
+    attachTransportRecovery(transport, socket, failed);
+    transport.emit('connectionstatechange', 'failed');
+    for (let second = 0; second < 40; second++) { jest.advanceTimersByTime(1000); for (let i = 0; i < 10; i++) await Promise.resolve(); }
+    expect(tries).toBe(4);
+    expect(transport.appData.recoveryState).toBe('connected');
+    expect(transport.closed).toBe(false);
+    expect(failed).not.toHaveBeenCalled();
   });
   it('ends at once, as gone, when the server no longer holds the transport', async () => {
     const { transport, socket } = fixture();

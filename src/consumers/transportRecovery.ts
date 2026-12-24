@@ -13,6 +13,15 @@ export type TransportRecoveryFailure = 'failed' | 'gone';
 /** Server acknowledgement for a transport it no longer holds for this socket. */
 export const TRANSPORT_GONE_ERROR = 'Transport unavailable';
 
+/**
+ * A browser reports `failed` about 17 seconds after the last packet, but the control socket can outlive the media by 45
+ * seconds. Fewer tries closed a connection that would have come back. When the socket itself goes, recovery stops: the
+ * reconnect then rejoins and builds new transports.
+ */
+const MAX_ATTEMPTS = 4;
+/** The server accepts one restart per transport every two seconds. */
+const PAUSES_MS = [2100, 4000, 6000];
+
 export function attachTransportRecovery(
   transport: any,
   socket: any,
@@ -68,7 +77,7 @@ export function attachTransportRecovery(
     recovering = true;
     report('recovering');
     try {
-      while (current() && attempts < 2 && !gone) {
+      while (current() && attempts < MAX_ATTEMPTS && !gone) {
         // Connectivity may return during retry backoff. Do not restart a
         // working connection; an already-requested restart still completes
         // below so the client applies the server's new ICE parameters.
@@ -130,8 +139,8 @@ export function attachTransportRecovery(
             report('connected');
             return;
           }
-          if (attempts < 2 && !gone) {
-            // Respect the server's two-second restart throttle, including
+          if (attempts < MAX_ATTEMPTS && !gone) {
+            // Respect the server's restart throttle, including
             // immediate acknowledgement failures. Teardown cancels the wait.
             await new Promise<void>(resolve => {
               const cancel = () => {
@@ -140,7 +149,7 @@ export function attachTransportRecovery(
                 if (i >= 0) listeners.splice(i, 1);
                 resolve();
               };
-              const delay = setTimeout(cancel, 2100);
+              const delay = setTimeout(cancel, PAUSES_MS[Math.min(attempts, PAUSES_MS.length) - 1]);
               listeners.push(cancel);
             });
           }

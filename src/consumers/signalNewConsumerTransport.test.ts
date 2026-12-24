@@ -202,23 +202,33 @@ async function failRecvRecovery(serverError: string) {
   };
   await signalNewConsumerTransport({ remoteProducerId: 'producer-a', islevel: '1', nsock, parameters: testState.parameters });
   await flush();
-  await handlers.connectionstatechange('failed');
-  await flush();
-  await flush();
-  await new Promise(resolve => setTimeout(resolve, 2200));
-  await flush();
-  return { consumerTransport, showAlert, testState };
+  jest.useFakeTimers();
+  try {
+    handlers.connectionstatechange('failed');
+    // Four refusals in a row end the repair, within 18 seconds.
+    for (let second = 0; second < 20; second++) {
+      await flush();
+      jest.advanceTimersByTime(1000);
+    }
+    await flush();
+  } finally {
+    jest.useRealTimers();
+  }
+  const tries = nsock.emit.mock.calls.filter(([event]: [string]) => event === 'transport-restart-ice').length;
+  return { consumerTransport, showAlert, testState, tries };
 }
 
 test('a receive transport the server already closed is cleaned up without an alert', async () => {
-  const { consumerTransport, showAlert, testState } = await failRecvRecovery('Transport unavailable');
+  const { consumerTransport, showAlert, testState, tries } = await failRecvRecovery('Transport unavailable');
+  expect(tries).toBe(1);
   expect(consumerTransport.close).toHaveBeenCalled();
   expect(testState.state.consumingTransports).toEqual([]);
   expect(showAlert).not.toHaveBeenCalled();
 });
 
 test('a receive transport that cannot reconnect still warns the user', async () => {
-  const { consumerTransport, showAlert } = await failRecvRecovery('ICE restart failed');
+  const { consumerTransport, showAlert, tries } = await failRecvRecovery('ICE restart failed');
+  expect(tries).toBe(4);
   expect(consumerTransport.close).toHaveBeenCalled();
   expect(showAlert).toHaveBeenCalledWith(expect.objectContaining({ type: 'danger' }));
 });

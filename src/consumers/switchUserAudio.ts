@@ -1,5 +1,7 @@
 import { ShowAlert, StreamSuccessAudioSwitchType, RequestPermissionAudioType, StreamSuccessAudioSwitchParameters } from "../@types/types";
 import { AudioProcessingOptions, audioProcessingConstraints } from './audioProcessing';
+import { captureMicrophone, isWebKit, microphoneConstraints, releaseMicrophone } from '../methods/utils/microphone/microphoneCapture';
+import { putMicrophone } from '../methods/utils/microphone/microphoneWatch';
 
 
 export interface SwitchUserAudioParameters extends StreamSuccessAudioSwitchParameters {
@@ -117,14 +119,23 @@ export async function switchUserAudio({ audioPreference, parameters, audioProces
       video: false,
     };
 
+    // Safari and the iPhone share one capture unit for all microphones: the old one has to be let go first.
+    const letGo = isWebKit();
+    if (letGo) releaseMicrophone(parameters);
+
     // Get user media with the defined audio constraints
-    await mediaDevices
-      .getUserMedia(mediaConstraints)
+    await captureMicrophone(mediaDevices, mediaConstraints)
       .then(async (stream) => {
         await streamSuccessAudioSwitch({ stream, parameters });
       })
       .catch((error) => {
         console.log("Error switching audio A", error);
+        // The microphone from before comes back, or the person would be silent.
+        if (letGo && track) {
+          captureMicrophone(mediaDevices, { audio: microphoneConstraints(track), video: false })
+            .then((stream) => putMicrophone(parameters, stream))
+            .catch((problem) => console.log("Error returning to the microphone", problem));
+        }
         // Handle errors and revert to the previous audio input device
         updateUserDefaultAudioInputDevice(prevAudioInputDevice);
 

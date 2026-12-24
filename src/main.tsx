@@ -223,6 +223,8 @@ export * from './methods/utils/personalSignAssistOnMediaSFU';
 export * from './methods/utils/mediaSFURequest';
 // What `onPreJoinError` receives when a room could not be created or joined.
 export type { PreJoinError, OnPreJoinErrorType } from './methods/utils/developerHints';
+export { MicrophoneNotice } from './methods/utils/microphone';
+export type { MicrophoneCause, MicrophoneEvent, MicrophoneNoticeKind, MicrophoneNoticeOptions, MicrophoneState } from './methods/utils/microphone';
 export * from './methods/utils/checkLimitsAndMakeRequest';
 export * from './methods/utils/createResponseJoinRoom';
 

@@ -140,4 +140,5 @@ export const ROOM_OPTION_NAMES: readonly string[] = [
   'optimizeVideoRecord',
   'onPreJoinError',
   'onRoomEnded',
+  'onMicrophoneEvent',
 ];

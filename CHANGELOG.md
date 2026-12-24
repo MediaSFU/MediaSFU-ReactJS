@@ -1,6 +1,9 @@
 ## 4.9.0 — 2026-12-23
 
 - **A room in one line.** `<MediasfuRoom room="p12345678" name="ava" server="/api/mediasfu" />` joins at once, shows what is happening before and after the call, and keeps your key on your server. Leave out `room` to create one, leave out `name` for the form. `preset` picks a call, meeting, webinar, broadcast or audio room.
+- **A microphone that stops is noticed and taken again.** On an iPhone or iPad a microphone can stay "on" and deliver nothing, so that nobody hears the person. The SDK now sees it within seconds, lets the old microphone go completely, takes a new one in the same call, and says so. When that does not help, the person gets one clear message with a "Restart microphone" button. Silence, mute, a page in the background and a lost connection are left alone.
+- **`onMicrophoneEvent` for your own screens:** `stopped`, `restarting`, `recovered`, `failed`, and `interrupted` for a phone call or another app. `useMediasfuHeadless` gives you `micProblem` and `controls.restartMic()`.
+- **Turning the microphone on again takes a new one** when the old one has ended or stands still, and choosing another microphone in Safari lets the old one go first.
 - **`config` for the usual changes:** your logo, two colors, the buttons to hide, light or dark, and whether the microphone and camera start on. It works on `MediasfuRoom` and on `ModernMediasfuGeneric`. Without it, nothing looks different.
 - **Voices in your color.** In a room with `config`, the voice bars take your accent color, names in an audio room have their own corner, and cards on a light page have a soft edge.
 - **Less to download, with the same code.** A page with the ready room starts with about 298 KB instead of 362 (compressed, React included): menu, chat, recording and the other windows load when someone opens them. Your own screens on `useMediasfuHeadless` need 79 KB, and a single function like `joinRoomOnMediaSFU` 3 KB instead of 141.

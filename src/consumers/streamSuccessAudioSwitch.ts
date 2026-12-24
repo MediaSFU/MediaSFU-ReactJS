@@ -2,6 +2,7 @@
 
 import { Producer, ProducerCodecOptions, ProducerOptions } from "mediasoup-client/lib/types";
 import { Socket } from "socket.io-client";
+import { isUsableMicrophone } from "../methods/utils/microphone/microphoneCapture";
 import { PrepopulateUserMediaParameters, PrepopulateUserMediaType, CreateSendTransportParameters, CreateSendTransportType, ConnectSendTransportAudioParameters, ConnectSendTransportAudioType, SleepType } from "../@types/types";
 
 export interface StreamSuccessAudioSwitchParameters extends PrepopulateUserMediaParameters, CreateSendTransportParameters, ConnectSendTransportAudioParameters {
@@ -185,7 +186,8 @@ export const streamSuccessAudioSwitch = async ({
   let newDefAudioID = stream.getAudioTracks()[0].getSettings().deviceId;
 
   // Check if the audio device has changed
-  if (newDefAudioID !== defAudioID) {
+  // or the microphone in use ended or stands still: then choosing the same one again takes it anew.
+  if (newDefAudioID !== defAudioID || !isUsableMicrophone(localStream?.getAudioTracks()[0])) {
     // Close the current audioProducer
     if (audioProducer) {
       audioProducer.close();

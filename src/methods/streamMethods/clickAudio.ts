@@ -4,6 +4,8 @@ import {
   RequestPermissionAudioType, ResumeSendTransportAudioParameters, ResumeSendTransportAudioType, ShowAlert, StreamSuccessAudioParameters, StreamSuccessAudioType
 } from "../../@types/types";
 import { PermissionConfig } from "../permissionsMethods/updatePermissionConfig";
+import { captureMicrophone, isUsableMicrophone } from "../utils/microphone/microphoneCapture";
+import { renewMicrophone } from "../utils/microphone/microphoneWatch";
 
  
 export interface ClickAudioParameters extends DisconnectSendTransportAudioParameters, ResumeSendTransportAudioParameters, StreamSuccessAudioParameters {
@@ -293,6 +295,21 @@ export const clickAudio = async ({ parameters, audioProcessing }: ClickAudioOpti
         //allow
 
         if (audioPaused) {
+          // The old microphone ended or stands still: turning it on again would send nothing.
+          if (!isUsableMicrophone(localStream?.getAudioTracks()[0])) {
+            try {
+              await renewMicrophone(parameters);
+              localStream = parameters.getUpdatedAllParams?.().localStream ?? localStream;
+            } catch (error) {
+              console.error(error);
+              showAlert?.({
+                message: "Allow access to your microphone or check if your microphone is not being used by another application.",
+                type: "danger",
+                duration: 3000,
+              });
+              return;
+            }
+          }
           await applyAudioProcessing(localStream!.getAudioTracks()[0], audioProcessing);
           localStream!.getAudioTracks()[0].enabled = true;
           updateAudioAlreadyOn(true);
@@ -350,7 +367,7 @@ export const clickAudio = async ({ parameters, audioProcessing }: ClickAudioOpti
           };
 
           try {
-            const stream = await mediaDevices.getUserMedia(mediaConstraints);
+            const stream = await captureMicrophone(mediaDevices, mediaConstraints);
             await streamSuccessAudio({ stream, parameters });
           } catch (error) {
             console.error(error);

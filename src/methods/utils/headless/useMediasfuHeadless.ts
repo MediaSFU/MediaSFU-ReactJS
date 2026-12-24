@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { HeadlessParameters, ResolvedMedia, RoomReadiness } from './headlessTypes';
+import type { MicrophoneNoticeKind } from '../microphone';
 import { getRoomReadiness } from './getRoomReadiness';
 import {
   getAudioGridComponents,
@@ -65,6 +66,8 @@ import {
 
 export interface HeadlessControls {
   toggleMic: () => Promise<HeadlessActionResult>;
+  /** Takes the microphone again when it has stopped. Call it from the tap on a button. True when the others can hear again. */
+  restartMic: () => Promise<boolean>;
   toggleCamera: () => Promise<HeadlessActionResult>;
   toggleScreenShare: () => Promise<HeadlessActionResult>;
   selectMic: (deviceId: string) => Promise<HeadlessActionResult>;
@@ -172,6 +175,11 @@ export interface MediasfuHeadless {
   participants: ParticipantMediaState[];
   micOn: boolean;
   cameraOn: boolean;
+  /**
+   * What the person should know about the microphone, or null when all is well: `failed` (nobody hears them, offer
+   * `controls.restartMic()` on a button), `interrupted` (a phone call or another app holds it) or `restarting`.
+   */
+  micProblem: MicrophoneNoticeKind;
 
   controls: HeadlessControls;
   moderation: HeadlessModeration;
@@ -277,6 +285,7 @@ export function useMediasfuHeadless(): MediasfuHeadless {
     () => ({
       toggleMic: () =>
         runMediaControl({ parameters: parametersRef.current, control: 'clickAudio' }),
+      restartMic: async () => Boolean(await parametersRef.current.restartMicrophone?.()),
       toggleCamera: () =>
         runMediaControl({ parameters: parametersRef.current, control: 'clickVideo' }),
       toggleScreenShare: () =>
@@ -410,6 +419,7 @@ export function useMediasfuHeadless(): MediasfuHeadless {
     participants: projection.participants,
     micOn: Boolean(parameters.audioAlreadyOn),
     cameraOn: Boolean(parameters.videoAlreadyOn),
+    micProblem: (parameters.microphoneNotice as MicrophoneNoticeKind) ?? null,
     controls,
     moderation: { permissions: projection.permissions, ...moderationActions },
     session: {

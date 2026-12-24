@@ -1,5 +1,7 @@
 import { hintFirstPage, hintMisspeltOptions, ROOM_OPTION_NAMES, reportPreJoinError } from "../../methods/utils/developerHints";
 import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
+import { MicrophoneNotice, useMicrophoneWatch } from "../../methods/utils/microphone";
+import type { MicrophoneEvent } from "../../methods/utils/microphone";
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -367,6 +369,11 @@ export type MediasfuGenericOptions = {
    * This room keeps the page as it is.
    */
   onRoomEnded?: () => void;
+  /**
+   * Called when this person's microphone stops delivering sound, and while the SDK takes it again: `stopped`, `restarting`,
+   * `recovered` or `failed`. Our own screens show it themselves. With your own, offer `restartMicrophone()` after `failed`.
+   */
+  onMicrophoneEvent?: (event: MicrophoneEvent) => void;
   
   // Custom Component Builders
   /** Draws each person who has video, in place of our card. */
@@ -529,6 +536,7 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
   createMediaSFURoom,
   onPreJoinError,
   onRoomEnded,
+  onMicrophoneEvent,
   customVideoCard,
   customAudioCard,
   customMiniCard,
@@ -2870,6 +2878,17 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
     return isPortrait ? "portrait" : "landscape";
   }
 
+  const microphone = useMicrophoneWatch({
+    active: validated && !useLocalUIMode,
+    getRoom: () => ({ ...getAllParams(), ...mediaSFUFunctions() }),
+    onEvent: onMicrophoneEvent,
+    showAlert: (alert) => showAlert?.(alert),
+  });
+  useEffect(() => {
+    // Your own screens read it from the published parameters.
+    if (!returnUI && validated) getUpdatedAllParams();
+  }, [microphone.notice]);
+
   const getUpdatedAllParams = () => {
     // Get all the params for the room as well as the update functions for them and Media SFU functions and return them
     try {
@@ -2901,6 +2920,8 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
     // Media SFU functions
 
     return {
+      restartMicrophone: microphone.restart,
+      microphoneNotice: microphone.notice,
       updateMiniCardsGrid,
       updatePrimaryGridLayoutMeta,
       updateAltGridLayoutMeta,
@@ -6301,6 +6322,7 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
             }}
           />
 
+          <MicrophoneNotice notice={microphone.notice} onRestart={microphone.restart} />
           <AlertComponentOverride
             visible={alertVisible}
             message={alertMessage}

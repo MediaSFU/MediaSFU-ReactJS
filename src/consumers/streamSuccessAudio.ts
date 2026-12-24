@@ -1,6 +1,7 @@
  
 
 import { Socket } from "socket.io-client";
+import { isOwnMicrophone } from "../methods/utils/microphone/microphoneCapture";
 import { ProducerOptions } from "mediasoup-client/lib/types";
 import { Participant, PrepopulateUserMediaParameters, ShowAlert, CreateSendTransportParameters, ConnectSendTransportAudioParameters, ResumeSendTransportAudioParameters, PrepopulateUserMediaType, CreateSendTransportType, ConnectSendTransportAudioType, ResumeSendTransportAudioType } from "../@types/types";
 export interface StreamSuccessAudioParameters extends CreateSendTransportParameters, ConnectSendTransportAudioParameters, ResumeSendTransportAudioParameters, PrepopulateUserMediaParameters {
@@ -211,11 +212,12 @@ export const streamSuccessAudio = async ({
     localStream = new MediaStream([localStreamAudio.getAudioTracks()[0]]);
     updateLocalStream(localStream);
   } else {
-    // A closed producer can leave its ended track in the combined stream.
-    // Remove only ended audio references so an explicit retry uses the fresh
-    // capture instead of publishing the old first track again.
+    // The new capture is the microphone from now on. An older track can still be "live" and deliver nothing,
+    // and as the first one it would be published again.
     localStream.getAudioTracks().forEach((track) => {
-      if (track.readyState === "ended") localStream!.removeTrack(track);
+      if (track === stream.getAudioTracks()[0]) return;
+      localStream!.removeTrack(track);
+      if (isOwnMicrophone(track)) track.stop();
     });
     localStream.addTrack(localStreamAudio.getAudioTracks()[0]);
     updateLocalStream(localStream);
@@ -257,6 +259,10 @@ export const streamSuccessAudio = async ({
           parameters,
         });
       } else {
+        const { audioProducer } = parameters;
+        if (audioProducer && !audioProducer.closed && audioProducer.track !== audioParams.track) {
+          await audioProducer.replaceTrack({ track: audioParams.track! });
+        }
         await resumeSendTransportAudio({ parameters });
       }
     }

@@ -1,0 +1,118 @@
+import React from 'react';
+import { act, render, waitFor } from '@testing-library/react';
+import ModernMediasfuGeneric from './ModernMediasfuGeneric';
+import MediasfuGeneric from '../../components/mediasfuComponents/MediasfuGeneric';
+import MediasfuConference from '../../components/mediasfuComponents/MediasfuConference';
+import MediasfuWebinar from '../../components/mediasfuComponents/MediasfuWebinar';
+import MediasfuBroadcast from '../../components/mediasfuComponents/MediasfuBroadcast';
+import MediasfuChat from '../../components/mediasfuComponents/MediasfuChat';
+
+let mockAnswer: () => Promise<unknown>;
+jest.mock('../../ProducerClient/producerClientEmits/joinRoomClient', () => ({ joinRoomClient: () => mockAnswer() }));
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', { writable: true, value: () => ({
+    matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
+  }) });
+});
+beforeEach(() => {
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
+
+const socket = () => ({ id: 'a', connected: true, on() {}, off() {}, once() {}, emit() {}, disconnect() {}, removeAllListeners() {} });
+const create = { action: 'create', userName: 'ava', duration: 30, capacity: 2, eventType: 'conference' };
+const join = { action: 'join', meetingID: 'p12345678', userName: 'ava' };
+
+/** Stands in for the join page: the server gave a room, so it opens the room. Every start is one request, and with `create` one bill. */
+const run = async (Room: React.FC<any>, props: any) => {
+  let starts = 0;
+  const Start = ({ parameters }: any) => {
+    React.useEffect(() => {
+      starts += 1;
+      if (starts > 3) return; // enough to see a loop
+      parameters.updateSocket(socket());
+      parameters.updateApiUserName('p12345678');
+      parameters.updateApiToken('a'.repeat(64));
+      parameters.updateLink('https://media.mediasfu.com');
+      parameters.updateRoomName('p12345678');
+      parameters.updateMember('ava');
+      parameters.updateValidated(true);
+    }, []);
+    return null;
+  };
+  const onRoomEnded = jest.fn();
+  const onPreJoinError = jest.fn();
+  const { unmount } = render(<Room returnUI={false} PrejoinPage={Start} sourceParameters={{}} updateSourceParameters={() => {}}
+    onPreJoinError={onPreJoinError} onRoomEnded={onRoomEnded} {...props} />);
+  await waitFor(() => expect(onPreJoinError).toHaveBeenCalled(), { timeout: 3000 });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1300)); });
+  unmount();
+  return { starts, ended: onRoomEnded.mock.calls.length, problems: onPreJoinError.mock.calls.map(([problem]) => problem) };
+};
+
+const rooms: [string, React.FC<any>][] = [
+  ['modern', ModernMediasfuGeneric], ['classic', MediasfuGeneric], ['conference', MediasfuConference],
+  ['webinar', MediasfuWebinar], ['broadcast', MediasfuBroadcast], ['chat', MediasfuChat],
+];
+
+describe.each(rooms)('%s room: the media server does not let the person in', (_name, Room) => {
+  test.each([
+    ['refuses', 'create', () => Promise.resolve({ success: false, reason: 'The room is full.' }), 'The room is full.'],
+    ['does not answer', 'create', () => Promise.reject(new Error('no answer')), 'Failed to join the room. Please check your connection and try again.'],
+    ['does not answer', 'join', () => Promise.reject(new Error('no answer')), 'Failed to join the room. Please check your connection and try again.'],
+  ] as const)('%s, action %s: told once, no second start, not the end of a call', async (_how, action, answer, message) => {
+    mockAnswer = answer as never;
+    const noUIPreJoinOptions = action === 'create' ? create : join;
+    // Without onRoomEnded, only the failed join itself can keep the first page away.
+    const result = await run(Room, { noUIPreJoinOptions, ...(action === 'create' ? { onRoomEnded: undefined } : {}) });
+    expect(result.starts).toBe(1);
+    expect(result.ended).toBe(0);
+    expect(result.problems).toEqual([{ action: 'join', message }]);
+  });
+
+  test('refused, for an app that listens for the end: that event stays silent', async () => {
+    mockAnswer = () => Promise.resolve({ success: false, reason: 'No.' });
+    const result = await run(Room, { noUIPreJoinOptions: create });
+    expect(result).toEqual({ starts: 1, ended: 0, problems: [{ action: 'join', message: 'No.' }] });
+  });
+});
+
+describe('the app takes the room off the page', () => {
+  const stay = async (props: any, Around: any = React.Fragment) => {
+    mockAnswer = () => new Promise(() => undefined);
+    const line = { ...socket(), disconnect: jest.fn(), removeAllListeners: jest.fn() };
+    const track = { stop: jest.fn() };
+    let given: any; let bag: any;
+    const Start = ({ parameters }: any) => {
+      React.useEffect(() => {
+        given = parameters;
+        if (props.late) return undefined;
+        // As over a network: never in the same moment, and only for the page that stays.
+        const timer = setTimeout(() => act(() => { parameters.updateSocket(line); parameters.updateValidated(true); }), 5);
+        return () => clearTimeout(timer);
+      }, []);
+      return null;
+    };
+    const { unmount } = render(<Around><ModernMediasfuGeneric returnUI={false} PrejoinPage={Start as never} noUIPreJoinOptions={join as never}
+      sourceParameters={{}} updateSourceParameters={(next: any) => { bag = next; }} {...props} /></Around>);
+    await waitFor(() => expect(bag?.updateLocalStreamAudio).toBeInstanceOf(Function));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    act(() => bag.updateLocalStreamAudio({ getTracks: () => [track] }));
+    expect(line.disconnect).not.toHaveBeenCalled();
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (props.late) given.updateSocket(line);
+    return { gone: line.disconnect.mock.calls.length, silent: track.stop.mock.calls.length > 0 };
+  };
+  test.each([['', React.Fragment], [' in StrictMode', React.StrictMode]] as [string, any][])('with leaveOnUnmount%s: connection and microphone stop', async (_n, Around) => {
+    expect(await stay({ leaveOnUnmount: true }, Around)).toEqual({ gone: 1, silent: true });
+  });
+  test('a connection that arrives afterwards is closed', async () => {
+    expect((await stay({ leaveOnUnmount: true, late: true })).gone).toBe(1);
+  });
+  test('without it the call goes on, as before', async () => {
+    expect(await stay({})).toEqual({ gone: 0, silent: false });
+  });
+});

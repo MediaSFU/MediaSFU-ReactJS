@@ -7,7 +7,8 @@
 - **Styles that stay in the room.** `import 'mediasfu-reactjs/room.css'` has 7 KB instead of 34 and leaves the buttons, links and headings of your page alone. `dist/main.css` stays as it is.
 - **Two more doors, if you like clear imports:** `mediasfu-reactjs/headless` and `mediasfu-reactjs/methods`.
 - **`useMediasfuRoom` for your own screens:** the people, their video, the controls and the error in one hook, with nothing to connect.
-- **A failed join is reported as one.** When the media server could not be reached, `onPreJoinError` now runs, and `onRoomEnded` no longer does.
+- **A failed join is reported as one, in every room.** When the media server refuses the person or cannot be reached, `onPreJoinError` runs once with the reason, and `onRoomEnded` does not. With `returnUI={false}` nothing starts again by itself after it, so a failed join never creates a second room.
+- **Leaving the page leaves the call.** When your app takes `MediasfuRoom` or `useMediasfuRoom` off the page, the microphone, the camera and the connection stop. For `ModernMediasfuGeneric`, turn it on with `leaveOnUnmount`; without it, the call goes on until the page closes, as before.
 - **The Create / Join form stays usable after a refused key.** With a missing or placeholder key the whole form stayed locked until the page was reloaded.
 - **You are told why a room did not start.** The new option `onPreJoinError` says what went wrong when a room could not be created or joined. Before, an app without our form got no message at all. Without a listener, the reason goes to the console.
 - **You are told when the call is over.** The new option `onRoomEnded` runs once when this person is out of the room: they left, were removed, or the room ended.

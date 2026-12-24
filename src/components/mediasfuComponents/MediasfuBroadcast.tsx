@@ -1,4 +1,4 @@
-import { hintFirstPage, hintMisspeltOptions, ROOM_OPTION_NAMES } from "../../methods/utils/developerHints";
+import { hintFirstPage, hintMisspeltOptions, ROOM_OPTION_NAMES, reportPreJoinError } from "../../methods/utils/developerHints";
 import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import React, { useEffect, useState, useRef, useMemo } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -537,6 +537,8 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
     } catch (error) {
       // Handle and log errors during the joinRoom process
       console.log("error", error);
+      // An app that listens is told below, once, and the room closes instead of staying on "Loading".
+      if (onPreJoinError && !localLink) return null;
       throw new Error(
         "Failed to join the room. Please check your connection and try again."
       );
@@ -555,10 +557,16 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
   const cameBack = useRef(false);
   if (validated) cameBack.current = false;
   else if (wasInRoom.current) cameBack.current = true;
-  const staysOut = !returnUI && cameBack.current && (Boolean(onRoomEnded) || noUIPreJoinOptions?.action === 'create');
+  // The same after a join that failed: this person never was in the room, so it is not the end of a call either.
+  const joinFailed = useRef(false);
+  const staysOut = !returnUI && (
+    ((cameBack.current || joinFailed.current) && (Boolean(onRoomEnded) || noUIPreJoinOptions?.action === 'create'))
+    || (joinFailed.current && Boolean(onPreJoinError))
+  );
   useEffect(() => {
     if (validated) {
       wasInRoom.current = true;
+      joinFailed.current = false;
     } else if (wasInRoom.current) {
       wasInRoom.current = false;
       onRoomEndedRef.current?.();
@@ -3893,8 +3901,11 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
       const reason =
         data?.reason ||
         "Failed to join the room. Please check your connection and try again.";
+      joinFailed.current = true;
+      wasInRoom.current = false;
       updateValidated(false);
       updateIsLoadingModalVisible(false);
+      reportPreJoinError({ action: 'join', message: reason }, { returnUI, onPreJoinError });
       if (showAlert) {
         showAlert({ message: reason, type: "danger", duration: 5000 });
       }

@@ -180,6 +180,19 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
     setErrorText(message);
   };
 
+  /** Opens the room. When the media server refuses or is not reached, the app is told, as with every other failure. */
+  const openRoom = async (options: Parameters<typeof checkLimitsAndMakeRequest>[0]) => {
+    let refused = '';
+    await checkLimitsAndMakeRequest({
+      ...options,
+      parameters: { ...options.parameters, showAlert: (alert) => { refused = alert.message; showAlert?.(alert); } },
+    });
+    // Without `validate` the person is in the app's own room already: only the extra connection is missing.
+    if (!refused || options.validate === false) return;
+    pending.current = false;
+    reportPreJoinError({ action: attempt.current, message: refused }, { returnUI, onPreJoinError });
+  };
+
   const validateDisplayName = async (displayName: string) => {
     const isValidDisplayName =
       displayName.length >= 2 &&
@@ -288,7 +301,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
       // The creator marker is split by the room lifecycle to assign host role.
       // It is not a replacement for the exact name bound to the Cloud credential.
       updateMember(payload.userName + "_2");
-      await checkLimitsAndMakeRequest({
+      await openRoom({
         apiUserName: response.data.roomName,
         apiToken: response.data.secret,
         link: response.data.link,
@@ -695,7 +708,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
     });
     
     if (response.success && response.data && 'roomName' in response.data) {
-      await checkLimitsAndMakeRequest({
+      await openRoom({
         apiUserName: response.data.roomName,
         apiToken: response.data.secret,
         link: response.data.link,

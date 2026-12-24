@@ -254,6 +254,7 @@ Without `PrejoinPage`, the classic rooms open a page that asks for an existing r
 | Start with the microphone or camera on | `config.start` | `config.start` |
 | Know why a room did not start | `onError` | `onPreJoinError` |
 | Know when the call is over | `onEnded` | `onRoomEnded`, with `reloadOnExit={false}` |
+| Leave the call when your app shows another page | it does so by itself | `leaveOnUnmount` |
 | Replace a button, a card or a window | `uiOverrides` | `uiOverrides` |
 | Use your own MediaSFU Open server | `localLink` | `localLink` |
 | Put the room into a part of your page | `containerWidthFraction`, `containerHeightFraction` | the same |

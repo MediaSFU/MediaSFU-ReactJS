@@ -459,6 +459,11 @@ export type ModernMediasfuGenericOptions = {
   /** Reload the browser after leaving when the SDK owns a visible UI. Defaults to true. */
   reloadOnExit?: boolean;
   /**
+   * Leaves the room when your app takes this component off the page: the microphone, the camera and the connection stop.
+   * MediasfuRoom does this by itself. Default false: the call goes on until the page closes.
+   */
+  leaveOnUnmount?: boolean;
+  /**
    * Keeps the standard UI routing contract active while the UI is rendered by
    * ModernMediasfuGenericHead from this engine's published parameter bag.
    */
@@ -694,6 +699,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   onMediaChanged,
   returnUI = true,
   reloadOnExit = true,
+  leaveOnUnmount = false,
   renderUIExternally = false,
   simulcastOff = false,
   roomCapacity,
@@ -993,9 +999,12 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     } catch (error) {
       // Handle and log errors during the joinRoom process
       console.log("error", error);
+      // An app that listens is told below, once.
+      if (onPreJoinError && !localLink) return null;
 
       setTimeout(() => {
         // This person never was in the room: that is a failed join, not the end of a call.
+        joinFailed.current = true;
         wasInRoom.current = false;
         setValidated(false);
         updateIsLoadingModalVisible(false);
@@ -1016,6 +1025,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   //validated is true if the user has entered the correct details and checked from the server
   const [validated, setValidated] = useState<boolean>(useLocalUIMode); // Validated state as boolean
   const wasInRoom = useRef(false);
+  const offThePage = useRef(false);
   // Its hidden video parts must stay in the page once a background can be used: from joining, or from opening the window.
   const backgroundNeeded = useRef(false);
   const onRoomEndedRef = useRef(onRoomEnded);
@@ -1025,10 +1035,16 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   const cameBack = useRef(false);
   if (validated) cameBack.current = false;
   else if (wasInRoom.current) cameBack.current = true;
-  const staysOut = !(returnUI || renderUIExternally) && cameBack.current && (Boolean(onRoomEnded) || noUIPreJoinOptions?.action === 'create');
+  // The same after a join that failed: this person never was in the room, so it is not the end of a call either.
+  const joinFailed = useRef(false);
+  const staysOut = !(returnUI || renderUIExternally) && (
+    ((cameBack.current || joinFailed.current) && (Boolean(onRoomEnded) || noUIPreJoinOptions?.action === 'create'))
+    || (joinFailed.current && Boolean(onPreJoinError))
+  );
   useEffect(() => {
     if (validated) {
       wasInRoom.current = true;
+      joinFailed.current = false;
     } else if (wasInRoom.current) {
       wasInRoom.current = false;
       onRoomEndedRef.current?.();
@@ -1461,6 +1477,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   };
 
   const updateSocket = (value: Socket) => {
+    // The connection came after the app had taken the room off the page.
+    if (offThePage.current && leaveOnUnmount) value.disconnect();
     socket.current = value;
   };
 
@@ -5162,6 +5180,18 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     };
   }, [validated]);
 
+  const leaveNow = useRef<() => void>(() => undefined);
+  leaveNow.current = () => {
+    if (leaveOnUnmount && socket.current?.connected) closeAndReset().catch(() => undefined);
+  };
+  useEffect(() => {
+    offThePage.current = false;
+    return () => {
+      offThePage.current = true;
+      leaveNow.current();
+    };
+  }, []);
+
   // Once in the room, fetch the windows people open most, so that they open at once.
   useEffect(() => {
     if (!validated || !hasStandardUI) return undefined;
@@ -6359,8 +6389,11 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       const reason =
         data?.reason ||
         "Failed to join the room. Please check your connection and try again.";
+      joinFailed.current = true;
+      wasInRoom.current = false;
       updateValidated(false);
       updateIsLoadingModalVisible(false);
+      reportPreJoinError({ action: 'join', message: reason }, { returnUI, onPreJoinError });
       if (showAlert) {
         showAlert({ message: reason, type: "danger", duration: 5000 });
       }

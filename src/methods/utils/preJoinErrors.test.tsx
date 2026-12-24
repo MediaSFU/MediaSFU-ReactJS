@@ -28,6 +28,18 @@ describe.each([['modern', ModernPreJoinPage], ['classic', PreJoinPage]] as [stri
     expect(onPreJoinError).toHaveBeenCalledWith({ action: 'create', message: 'Unable to create room. No such key', code: 'BAD_KEY', status: 401 });
   });
 
+  it('tells the app when the media server could not be reached', async () => {
+    const onPreJoinError = jest.fn();
+    const given = parameters() as any;
+    given.connectSocket.mockRejectedValue(new Error('unreachable'));
+    const answer = (async () => ({ success: true, data: { roomName: 'p12345678', secret: 's', link: 'https://x' } })) as never;
+    render(<Page parameters={given} returnUI={false} noUIPreJoinOptions={start} createMediaSFURoom={answer} onPreJoinError={onPreJoinError} />);
+    await waitFor(() => expect(onPreJoinError).toHaveBeenCalled());
+    expect(onPreJoinError).toHaveBeenCalledTimes(1);
+    expect(onPreJoinError).toHaveBeenCalledWith({ action: 'create', message: given.showAlert.mock.calls[0][0].message });
+    expect(given.updateValidated).not.toHaveBeenCalled();
+  });
+
   it('writes the reason to the console when the app does not listen', async () => {
     render(<Page parameters={parameters()} returnUI={false} noUIPreJoinOptions={start} createMediaSFURoom={refused} />);
     await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('No such key')));

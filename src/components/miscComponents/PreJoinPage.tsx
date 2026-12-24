@@ -606,6 +606,19 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
     updateMember,
   } = parameters;
 
+  /** Opens the room. When the media server refuses or is not reached, the app is told, as with every other failure. */
+  const openRoom = async (options: Parameters<typeof checkLimitsAndMakeRequest>[0]) => {
+    let refused = '';
+    await checkLimitsAndMakeRequest({
+      ...options,
+      parameters: { ...options.parameters, showAlert: (alert) => { refused = alert.message; showAlert?.(alert); } },
+    });
+    // Without `validate` the person is in the app's own room already: only the extra connection is missing.
+    if (!refused || options.validate === false) return;
+    pending.current = false;
+    reportPreJoinError({ action: attempt.current, message: refused }, { returnUI, onPreJoinError });
+  };
+
   // Your own create or join function goes to your server, which holds the key: then none is needed here.
   const hasCloudCredentials = (candidate: Credentials = credentials) => {
     return Boolean(candidate.apiUserName?.trim() && candidate.apiKey?.trim());
@@ -985,7 +998,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
       localLink: localLink,
     });
     if (response.success && response.data && "roomName" in response.data) {
-      await checkLimitsAndMakeRequest({
+      await openRoom({
         apiUserName: response.data.roomName,
         apiToken: response.data.secret,
         link: response.data.link,
@@ -1080,7 +1093,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
     });
     if (response.success && response.data && "roomName" in response.data) {
       updateMember(payload.userName + "_2");
-      await checkLimitsAndMakeRequest({
+      await openRoom({
         apiUserName: response.data.roomName,
         apiToken: response.data.secret,
         link: response!.data.link,

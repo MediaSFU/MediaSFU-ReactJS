@@ -72,6 +72,7 @@ export function useMediasfuRoom(options: UseMediasfuRoomOptions): MediasfuRoomSt
         credentials={credentials}
         config={merged}
         returnUI={false}
+        leaveOnUnmount
         noUIPreJoinOptions={start.current}
         sourceParameters={headless.sourceParameters}
         updateSourceParameters={headless.updateSourceParameters}

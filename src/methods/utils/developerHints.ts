@@ -108,6 +108,7 @@ export const ROOM_OPTION_NAMES: readonly string[] = [
   'onMediaChanged',
   'returnUI',
   'reloadOnExit',
+  'leaveOnUnmount',
   'renderUIExternally',
   'simulcastOff',
   'roomCapacity',

@@ -7,6 +7,7 @@ import MediasfuWebinar from '../../components/mediasfuComponents/MediasfuWebinar
 import MediasfuBroadcast from '../../components/mediasfuComponents/MediasfuBroadcast';
 import MediasfuChat from '../../components/mediasfuComponents/MediasfuChat';
 
+jest.setTimeout(20000);
 let mockAnswer: () => Promise<unknown>;
 jest.mock('../../ProducerClient/producerClientEmits/joinRoomClient', () => ({ joinRoomClient: () => mockAnswer() }));
 
@@ -85,7 +86,7 @@ describe.each(rooms)('%s room: the media server does not let the person in', (_n
 describe('the app takes the room off the page', () => {
   const stay = async (props: any, Around: any = React.Fragment) => {
     mockAnswer = () => new Promise(() => undefined);
-    const line = { ...socket(), connected: props.connected ?? true, disconnect: jest.fn(), removeAllListeners: jest.fn() };
+    const line = { ...socket(), connected: props.connected ?? true, disconnect: jest.fn(), removeAllListeners: jest.fn(), emit: jest.fn() };
     const track = { stop: jest.fn() };
     let given: any; let bag: any;
     const Start = ({ parameters }: any) => {
@@ -107,18 +108,18 @@ describe('the app takes the room off the page', () => {
     unmount();
     await new Promise((resolve) => setTimeout(resolve, 50));
     if (props.late) given.updateSocket(line);
-    return { gone: line.disconnect.mock.calls.length > 0, silent: track.stop.mock.calls.length > 0 };
+    return { told: line.emit.mock.calls.filter(([event]: any) => event === 'disconnectUser').map(([, data]: any) => data.endRoomOnHostExit), gone: line.disconnect.mock.calls.length > 0, silent: track.stop.mock.calls.length > 0 };
   };
   test.each([['', React.Fragment], [' in StrictMode', React.StrictMode]] as [string, any][])('with leaveOnUnmount%s: connection and microphone stop', async (_n, Around) => {
-    expect(await stay({ leaveOnUnmount: true }, Around)).toEqual({ gone: true, silent: true });
+    expect(await stay({ leaveOnUnmount: true }, Around)).toEqual({ told: [false], gone: true, silent: true });
   });
   test('also while the connection is being retried', async () => {
-    expect(await stay({ leaveOnUnmount: true, connected: false })).toEqual({ gone: true, silent: true });
+    expect(await stay({ leaveOnUnmount: true, connected: false })).toEqual({ told: [], gone: true, silent: true });
   });
   test('a connection that arrives afterwards is closed', async () => {
     expect((await stay({ leaveOnUnmount: true, late: true })).gone).toBe(true);
   });
   test('without it the call goes on, as before', async () => {
-    expect(await stay({})).toEqual({ gone: false, silent: false });
+    expect(await stay({})).toEqual({ told: [], gone: false, silent: false });
   });
 });

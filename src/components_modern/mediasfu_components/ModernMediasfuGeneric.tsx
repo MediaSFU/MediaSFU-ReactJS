@@ -11,6 +11,7 @@ import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import { MicrophoneNotice, useMicrophoneWatch } from "../../methods/utils/microphone";
 import type { MicrophoneEvent } from "../../methods/utils/microphone";
 import React, { useEffect, useState, useRef, useMemo, useCallback } from "react";
+import { confirmExit } from '../../methods/exitMethods/confirmExit';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faMicrophoneSlash,
@@ -5210,6 +5211,17 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   leaveNow.current = () => {
     const lines = [socket.current, localSocket.current].filter((line) => typeof line?.disconnect === 'function');
     if (!leaveOnUnmount || !lines.length) return;
+    if (socket.current?.connected && validated) {
+      // On purpose, so the others see it now: the server keeps the place of somebody who only drops out. A host leaves, too, and
+      // does not end the room for everyone.
+      confirmExit({
+        socket: socket.current,
+        localSocket: localSocket.current ?? undefined,
+        member: member.current,
+        roomName: roomName.current,
+        endRoomOnHostExit: false,
+      }).catch(() => undefined);
+    }
     closeAndReset().catch(() => undefined).then(() => {
       // Also a connection that is just being retried: it must not come back.
       lines.forEach((line) => {

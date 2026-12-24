@@ -5182,7 +5182,15 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
 
   const leaveNow = useRef<() => void>(() => undefined);
   leaveNow.current = () => {
-    if (leaveOnUnmount && socket.current?.connected) closeAndReset().catch(() => undefined);
+    const lines = [socket.current, localSocket.current].filter((line) => typeof line?.disconnect === 'function');
+    if (!leaveOnUnmount || !lines.length) return;
+    closeAndReset().catch(() => undefined).then(() => {
+      // Also a connection that is just being retried: it must not come back.
+      lines.forEach((line) => {
+        line?.removeAllListeners?.();
+        line?.disconnect();
+      });
+    });
   };
   useEffect(() => {
     offThePage.current = false;

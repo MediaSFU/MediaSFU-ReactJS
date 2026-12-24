@@ -171,8 +171,11 @@ export const updateRecording = async ({
     return;
   }
 
+  // Pausing never needs the camera or microphone: a host whose camera has dropped must still be able to pause.
+  const pausing = recordStarted && !recordPaused;
+
   // Check video requirement for recording
-  if (recordingMediaOptions === "video" && !videoAlreadyOn) {
+  if (!pausing && recordingMediaOptions === "video" && !videoAlreadyOn) {
     showAlert?.({
       message: "You must turn on your video before you can start recording",
       type: "danger",
@@ -182,7 +185,7 @@ export const updateRecording = async ({
   }
 
   // Check audio requirement for recording
-  if (recordingMediaOptions === "audio" && !audioAlreadyOn) {
+  if (!pausing && recordingMediaOptions === "audio" && !audioAlreadyOn) {
     showAlert?.({
       message: "You must turn on your audio before you can start recording",
       type: "danger",
@@ -194,7 +197,7 @@ export const updateRecording = async ({
   let socketRef = localSocket && localSocket.connected ? localSocket : socket;
 
   // Handle pause action
-  if (recordStarted && !recordPaused && !recordStopped) {
+  if (pausing) {
     const proceed = await checkPauseState({
       recordingMediaOptions,
       recordingVideoPausesLimit: parameters.recordingVideoPausesLimit,

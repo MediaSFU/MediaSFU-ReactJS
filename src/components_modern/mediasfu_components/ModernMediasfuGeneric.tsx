@@ -8911,6 +8911,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
               maxWidth: containerWidthFractionProp < 1 ? "100%" : "100vw",
               maxHeight: containerHeightFractionProp < 1 ? "100%" : "100vh",
               overflow: "hidden",
+              // Behind the stage, so that the page around the room shows nowhere through.
+              ...(config?.colors && !customComponent && { background: isDarkMode ? MediasfuColors.backgroundDark : MediasfuColors.background }),
             }),
         ...containerStyle,
       }}

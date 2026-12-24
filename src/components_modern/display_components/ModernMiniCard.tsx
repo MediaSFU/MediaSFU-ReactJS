@@ -57,6 +57,8 @@ export interface ModernMiniCardOptions extends Partial<MiniCardOptions> {
   showBorder?: boolean;
   /** Fixed size for the card (max 140px when roundedImage=true) */
   size?: number;
+  /** Keep the sheen inside the round avatar; without it, the sheen lies over the whole card */
+  sheenInAvatar?: boolean;
 }
 
 export type ModernMiniCardType = (options: ModernMiniCardOptions) => React.JSX.Element;
@@ -75,6 +77,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
   showGradientBackground = true,
   showBorder = true,
   size, // Optional fixed size
+  sheenInAvatar,
 }) => {
   const [isMounted, setIsMounted] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -163,6 +166,7 @@ const ModernMiniCardComponent: React.FC<ModernMiniCardOptions> = ({
     borderRadius: '50%',
     overflow: 'hidden',
     flexShrink: 0,
+    ...(sheenInAvatar && { position: 'relative' }),
     background: hasImage 
       ? (isDarkMode ? MediasfuColors.surfaceDark : '#E2E8F0')
       : (showGradientBackground ? getInitialsGradient() : getSolidBackground()),

@@ -51,6 +51,8 @@ export interface ModernAudioCardOptions extends AudioCardOptions {
   liveSubtitle?: LiveSubtitle | null | (() => LiveSubtitle | null);
   /** Whether to show subtitles on this card */
   showSubtitles?: boolean;
+  /** Dark shadow behind the name, for a name on a picture. Default true. */
+  nameShadow?: boolean;
 }
 
 export type ModernAudioCardType = (options: ModernAudioCardOptions) => React.JSX.Element;
@@ -64,6 +66,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
   name,
   barColor = MediasfuColors.primary,
   textColor = '#FFFFFF',
+  nameShadow = true,
   imageSource,
   // roundedImage is inherited but not used - ModernMiniCard always uses circular
   showControls = true,
@@ -363,7 +366,7 @@ const ModernAudioCardComponent: React.FC<ModernAudioCardOptions> = ({
     fontSize: MediasfuTypography.sizeBodySmall,
     color: textColor,
     fontWeight: 600,
-    textShadow: '0 1px 4px rgba(0,0,0,0.7)',
+    textShadow: nameShadow ? '0 1px 4px rgba(0,0,0,0.7)' : 'none',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',

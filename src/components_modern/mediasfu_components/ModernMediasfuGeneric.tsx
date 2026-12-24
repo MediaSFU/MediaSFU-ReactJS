@@ -1,5 +1,6 @@
 import { checkRoomConfig, withoutHidden } from './roomConfig';
 import type { RoomConfig } from './roomConfig';
+import { RoomAudioCard, RoomMiniCard, RoomVideoCard } from './roomCards';
 import { getRoomReadiness } from '../../methods/utils/headless/getRoomReadiness';
 import type { HeadlessParameters } from '../../methods/utils/headless/headlessTypes';
 import { reportPreJoinError } from '../../methods/utils/developerHints';
@@ -730,6 +731,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
   useEffect(() => hintMisspeltOptions("ModernMediasfuGeneric", otherOptions, ROOM_OPTION_NAMES), []);
   const hasStandardUI = returnUI || renderUIExternally;
   const hidden = config?.hide;
+  const hasRoomLook = Boolean(config);
   const usesRoomColors = useRef(false);
   if (config?.colors || usesRoomColors.current) {
     // Before anything draws. A room without colors never touches the palette.
@@ -821,16 +823,16 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     [uiOverrides?.screenboard]
   );
   const VideoCardComponentOverride = useMemo(
-    () => withOverride(uiOverrides?.videoCard, ModernVideoCard),
-    [uiOverrides?.videoCard]
+    () => withOverride(uiOverrides?.videoCard, hasRoomLook ? RoomVideoCard : ModernVideoCard),
+    [uiOverrides?.videoCard, hasRoomLook]
   );
   const AudioCardComponentOverride = useMemo(
-    () => withOverride(uiOverrides?.audioCard, ModernAudioCard),
-    [uiOverrides?.audioCard]
+    () => withOverride(uiOverrides?.audioCard, hasRoomLook ? RoomAudioCard : ModernAudioCard),
+    [uiOverrides?.audioCard, hasRoomLook]
   );
   const MiniCardComponentOverride = useMemo(
-    () => withOverride(uiOverrides?.miniCard, ModernMiniCard),
-    [uiOverrides?.miniCard]
+    () => withOverride(uiOverrides?.miniCard, hasRoomLook ? RoomMiniCard : ModernMiniCard),
+    [uiOverrides?.miniCard, hasRoomLook]
   );
   const MiniAudioComponentOverride = useMemo(
     () => withOverride(uiOverrides?.miniAudio, MiniAudio), // No modern version - kept classic

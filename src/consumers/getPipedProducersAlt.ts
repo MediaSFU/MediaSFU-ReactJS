@@ -31,6 +31,8 @@ export interface GetPipedProducersAltParameters extends Omit<SignalNewConsumerTr
     perSpeaker: Map<string, { speakerId: string; language: string | null; wantOriginal: boolean }>;
     globalLanguage: string | null;
   };
+  // Languages chosen for single speakers in the translation settings
+  translationSubscriptions?: Map<string, { speakerId: string; language: string }>;
 
   // mediasfu functions
   signalNewConsumerTransport: SignalNewConsumerTransportType;
@@ -60,7 +62,7 @@ export type GetPipedProducersAltType = (options: GetPipedProducersAltOptions) =>
  * Checks if a translation producer should be consumed based on listener preferences.
  * 
  * PRIORITY (highest to lowest):
- * 1. Per-speaker preference (listener explicitly set for this speaker)
+ * 1. Per-speaker preference (listener explicitly set for this speaker, also when only the subscription is known)
  * 2. Global preference (listener wants all speakers in a specific language)  
  * 3. Speaker-controlled output (speaker set their output language, listeners should hear it by default)
  */
@@ -69,7 +71,8 @@ const shouldConsumeTranslationProducer = (
   listenerTranslationPreferences?: {
     perSpeaker: Map<string, { speakerId: string; language: string | null; wantOriginal: boolean }>;
     globalLanguage: string | null;
-  }
+  },
+  translationSubscriptions?: Map<string, { speakerId: string; language: string }>,
 ): boolean => {
   const normalizedLang = translationMeta.language?.toLowerCase();
   const speakerId = translationMeta.speakerId;
@@ -86,6 +89,11 @@ const shouldConsumeTranslationProducer = (
       if (perSpeakerPref.language) {
         return perSpeakerPref.language.toLowerCase() === normalizedLang;
       }
+    }
+
+    // The translation settings keep a choice for one speaker as a subscription
+    for (const chosen of translationSubscriptions?.values() ?? []) {
+      if (chosen.speakerId === speakerId && chosen.language?.toLowerCase() === normalizedLang) return true;
     }
 
     // Check global preference (second priority)
@@ -154,7 +162,7 @@ export const getPipedProducersAlt = async ({
     const freshParams = parameters.getUpdatedAllParams ? parameters.getUpdatedAllParams() : parameters;
     
     // Destructure parameters
-    const { member, signalNewConsumerTransport, startConsumingTranslation, listenerTranslationPreferences } = freshParams;
+    const { member, signalNewConsumerTransport, startConsumingTranslation, listenerTranslationPreferences, translationSubscriptions } = freshParams;
 
     const emitName = community ? "getProducersAlt" : "getProducersPipedAlt";
 
@@ -183,7 +191,7 @@ export const getPipedProducersAlt = async ({
             
             // Handle translation producers specially - use startConsumingTranslation for proper tracking
             if (translationMeta) {
-              const shouldConsume = shouldConsumeTranslationProducer(translationMeta, listenerTranslationPreferences);
+              const shouldConsume = shouldConsumeTranslationProducer(translationMeta, listenerTranslationPreferences, translationSubscriptions);
               if (!shouldConsume) {
                 continue; // Skip this translation producer
               }

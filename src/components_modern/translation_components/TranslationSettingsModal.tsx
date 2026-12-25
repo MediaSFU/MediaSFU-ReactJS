@@ -34,6 +34,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 
 import type { Participant, ShowAlert } from '../../@types/types';
+import { saveSingleListenChoices } from '../../utils/saveSingleListenChoices';
 import type { Socket } from 'socket.io-client';
 import { ModalRenderMode } from '../../components/menuComponents/MenuModal';
 import { MediasfuColors } from '../../components_modern/core/theme/MediasfuColors';
@@ -739,7 +740,8 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
     setLocalDefaultOutputLang(myDefaultOutputLanguage);
     setLocalDefaultListen(myDefaultListenLanguage);
     setLocalListenPrefs(new Map(listenPreferences));
-    setPerSpeakerMode(listenPreferences.size > 0);
+    // While one language is on for everyone, the choices for single speakers are the app's own
+    setPerSpeakerMode(listenPreferences.size > 0 && !myDefaultListenLanguage);
   }, [mySpokenLanguage, mySpokenLanguageEnabled, myDefaultOutputLanguage, myDefaultListenLanguage, listenPreferences]);
 
   // Rate limiting countdown timer
@@ -861,7 +863,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
       || localDefaultOutputLang !== myDefaultOutputLanguage;
     const listenChanged = !perSpeakerMode 
       ? localDefaultListen !== myDefaultListenLanguage
-      : !areMapsEqual(localListenPrefs, listenPreferences);
+      : Boolean(myDefaultListenLanguage) || !areMapsEqual(localListenPrefs, listenPreferences);
     
     // Check rate limits before proceeding
     if (spokenChanged && lastSpokenChange > 0) {
@@ -948,30 +950,15 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
           setListenCooldown(30);
         }
       } else {
-        // Apply per-speaker preferences
+        // Apply per-speaker preferences; a language that was on for everyone is turned off first
+        if (canPersistToSocket) {
+          await saveSingleListenChoices({
+            socket, roomName, everyone: myDefaultListenLanguage, before: listenPreferences, wanted: localListenPrefs,
+          });
+        }
         updateMyDefaultListenLanguage(null);
         updateListenPreferences(localListenPrefs);
-        
-        // Emit individual subscription changes
-        for (const [speakerId, language] of localListenPrefs) {
-          const prevLang = listenPreferences.get(speakerId);
-          if (prevLang !== language) {
-            if (prevLang && canPersistToSocket) {
-              socket.emit('translation:unsubscribe', { roomName, speakerId, language: prevLang });
-            }
-            if (canPersistToSocket) {
-              socket.emit('translation:subscribe', { roomName, speakerId, language });
-            }
-          }
-        }
-        
-        // Unsubscribe from removed preferences
-        for (const [speakerId, language] of listenPreferences) {
-          if (!localListenPrefs.has(speakerId) && canPersistToSocket) {
-            socket.emit('translation:unsubscribe', { roomName, speakerId, language });
-          }
-        }
-        
+
         if (listenChanged) {
           setLastListenChange(now);
           setListenCooldown(30);
@@ -988,7 +975,7 @@ export const TranslationSettingsModal: React.FC<TranslationSettingsModalProps> =
       onClose();
     } catch (error) {
       console.error('Failed to save translation settings:', error);
-      showAlert?.({ message: 'Failed to save settings', type: 'danger', duration: 3000 });
+      showAlert?.({ message: error instanceof Error && error.message ? error.message : 'Failed to save settings', type: 'danger', duration: 3000 });
     } finally {
       setIsSaving(false);
     }

@@ -86,6 +86,22 @@ test('a frozen microphone is let go completely, taken again, and the others hear
   expect(r.events).toHaveLength(3);
 });
 
+test('outside Safari exactly the same microphone is taken again, or the usual one when it is gone', async () => {
+  agent(CHROME);
+  const gone = Object.assign(new Error('gone'), { name: 'OverconstrainedError' });
+  for (const [next, asked] of [
+    [[new Track('fresh')], [{ exact: 'mic-1' }]],
+    [[gone, new Track('fresh')], [{ exact: 'mic-1' }, 'mic-1']],
+  ] as Array<[Array<Track | Error>, unknown[]]>) {
+    const r = await room(next);
+    await r.pass(10000);
+    r.first.delivers = false;
+    await r.pass(12000);
+    expect(r.asked.map(({ audio }) => audio.deviceId)).toEqual(asked);
+    expect(r.names()).toEqual(['stopped', 'restarting', 'recovered']);
+  }
+});
+
 test('the old microphone is stopped BEFORE the new one is asked for', async () => {
   const r = await room([new Track('fresh')]);
   const ask = r.state.mediaDevices.getUserMedia;

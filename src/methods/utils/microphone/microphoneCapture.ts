@@ -1,3 +1,5 @@
+import { openChosenDevice } from '../openChosenDevice';
+
 /**
  * Every microphone capture of the SDK goes through here, so that a microphone that stands still can be let go and taken again.
  */
@@ -41,7 +43,7 @@ export type MediaDevicesLike = Pick<MediaDevices, 'getUserMedia'>;
 
 export const captureMicrophone = async (devices: MediaDevicesLike, constraints: MediaStreamConstraints): Promise<MediaStream> => {
   prepareAudioSession();
-  const stream = await devices.getUserMedia(constraints);
+  const stream = await openChosenDevice('audio', constraints, (asked) => devices.getUserMedia(asked));
   stream.getAudioTracks?.().forEach((track) => ownMicrophones.add(track));
   return stream;
 };
@@ -81,7 +83,8 @@ export const microphoneConstraints = (track?: MediaStreamTrack | null, device = 
     const value = asked[key] ?? used[key];
     if (value !== undefined) keep[key] = value;
   }
-  // Not `exact`: a headset that is gone must not leave the person without any microphone.
-  if (device && used.deviceId) keep.deviceId = { ideal: used.deviceId };
+  // Not `exact` here: a headset that is gone must not leave the person without any microphone. Chrome opens the usual one
+  // for an ideal, so there `captureMicrophone` asks for exactly this one first.
+  if (device && used.deviceId) keep.deviceId = isWebKit() ? { ideal: used.deviceId } : used.deviceId;
   return keep;
 };

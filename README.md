@@ -40,11 +40,18 @@
 
 ---
 
-<p align="center">
-  <a href="https://www.mediasfu.com/quick-usage">
-    <img src="https://raw.githubusercontent.com/MediaSFU/MediaSFU-ReactJS/main/public/readme/mediasfu-platform-capabilities.webp" width="1100" alt="MediaSFU real-time product capabilities including meetings, live broadcasts, classrooms, calling, recording, agents, and live commerce" />
-  </a>
-</p>
+## What people get in your app
+
+One room for people who otherwise couldn't talk to each other. Turn on what you need:
+
+- **[Sign language](https://mediasfu.com/sign-language).** A 3D avatar signs what people say, in American or British Sign Language. Signing in ASL becomes captions and a voice (beta).
+- **[Live translation](https://mediasfu.com/live-translation-api).** Everyone speaks their own language and hears the others in theirs, with live captions, in 50+ languages.
+- **[AI agents by web and phone](https://mediasfu.com/ai-agents).** They hold a real conversation. You read along live, and a person can take over mid-call.
+- **[Widgets](https://mediasfu.com/widgets/).** Calls and AI agents to embed in your website.
+
+**Already meeting in Zoom, Teams or Google Meet?** [Meeting Assist](https://mediasfu.com/meeting-assist) adds live translation, captions and AI notes to the call you are in, with the Chrome extension or the MediaSFU app on Windows, Mac, Linux, iPhone and Android. Nobody else in the call installs anything. It's a separate MediaSFU product.
+
+**New here?** [React guide](https://mediasfu.com/docs/sdks/reactjs/) · [All SDKs](https://mediasfu.com/docs/sdks/) · [Recipes to copy](https://mediasfu.com/docs/usage/copy-paste-recipes/)
 
 <p align="center">
   Start with a prebuilt room, customize individual surfaces, or own the complete React interface with headless mode.
@@ -52,6 +59,8 @@
 
 ## 📖 Table of Contents
 
+- [What people get in your app](#what-people-get-in-your-app)
+- [Sign language](#sign-language-in-every-conversation)
 - [Start Here](#start-here)
 - [The options you need first](#the-options-you-need-first)
 - [Backend Requirement](#backend-requirement)

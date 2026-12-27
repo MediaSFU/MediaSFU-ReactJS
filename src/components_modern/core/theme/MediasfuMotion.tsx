@@ -61,7 +61,8 @@ export const msMotionCss = `
 .ms-btn { position: relative; isolation: isolate; -webkit-tap-highlight-color: transparent; }
 .ms-btn:focus { outline: none; }
 .ms-btn:focus-visible { outline: 2px solid var(--ms-ring); outline-offset: 2px; }
-.ms-btn--sheen { overflow: hidden; }
+/* clip, not hidden: a hidden overflow lets a flex row press the button narrower than its own words. */
+.ms-btn--sheen { overflow: hidden; overflow: clip; }
 .ms-btn--sheen::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(105deg, transparent 32%, rgba(255,255,255,0.26) 48%, transparent 64%);
   transform: translateX(-120%); opacity: 0; }

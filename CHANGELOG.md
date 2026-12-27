@@ -1,12 +1,13 @@
 ## 4.9.1 — 2026-12-27
 
-Repairs for rooms with separate groups (breakout rooms) and for live translation. No change is needed in your app.
+Repairs for rooms with separate groups (breakout rooms), live translation and the chat. No change is needed in your app.
 
 - **When separate groups end, everybody hears everybody again.**
 - **While groups run, you go on hearing a translated speaker of your group.**
 - **Translated audio now ends with translation, speaker by speaker.** The other translated voices go on.
 - **With captions only, a translated speaker is heard in their own voice.**
 - **The host is heard in the main room** when groups are started a second time after the host had visited one.
+- **Chat and leave window, easier to read.** Your own messages have white text on a slightly deeper shade, in your own color if you set one. The send button stays in view in a narrow side panel, and every choice in the leave window shows its full words.
 
 ## 4.9.0 — 2026-12-23
 

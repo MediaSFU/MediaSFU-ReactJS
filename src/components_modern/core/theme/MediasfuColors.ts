@@ -253,6 +253,21 @@ export class MediasfuColors {
     return `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 50%, ${colors[2]} 100%)`;
   }
 
+  /**
+   * Your own chat bubble: the brand gradient of the light palette, in your own color when the room has one, each part
+   * darkened only until white text and the paler time read well on it (at least 5.4 to 1 for white). The same in the light and the dark look.
+   */
+  static ownMessageGradient(): string {
+    const [start, middle, end] = [this.primary, this.secondary, this.accent].map((color: string) => {
+      let ground = color;
+      for (let step = 0; step < 40 && this.contrast('#FFFFFF', ground) < 5.4; step += 1) {
+        ground = this.mixColors(ground, '#000000', 0.05);
+      }
+      return ground;
+    });
+    return `linear-gradient(135deg, ${start} 0%, ${middle} 50%, ${end} 100%)`;
+  }
+
   /** Simple brand gradient - Primary to secondary only. */
   static simpleBrandGradient(darkMode = false): string {
     const colors = darkMode

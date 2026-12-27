@@ -462,7 +462,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
     borderRadius: MediasfuBorders.md,
     background: isMine
-      ? MediasfuColors.brandGradient(isDarkMode)
+      ? MediasfuColors.ownMessageGradient()
       : isDarkMode
         ? 'rgba(255,255,255,0.1)'
         : 'rgba(0,0,0,0.05)',
@@ -486,20 +486,21 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
   const receiversStyle: React.CSSProperties = {
     fontSize: MediasfuTypography.sizeMicro,
     fontWeight: 600,
-    opacity: 0.7,
+    opacity: 0.9,
     marginLeft: 6,
   };
 
-  const messageTextStyle: React.CSSProperties = {
+  const messageTextStyle = (isMine: boolean): React.CSSProperties => ({
     ...MediasfuTypography.getBodyMedium(isDarkMode),
+    ...(isMine ? { color: '#FFFFFF' } : {}),
     margin: 0,
     wordBreak: 'break-word',
-  };
+  });
 
-  const timestampStyle: React.CSSProperties = {
+  const timestampStyle = (isMine: boolean): React.CSSProperties => ({
     fontSize: MediasfuTypography.sizeMicro,
-    opacity: 0.5,
-  };
+    color: isMine ? 'rgba(255,255,255,0.9)' : isDarkMode ? '#CBD5E1' : '#475569',
+  });
 
   const replyButtonStyle: React.CSSProperties = {
     background: 'transparent',
@@ -569,6 +570,8 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
 
   const inputStyle: React.CSSProperties = {
     flex: 1,
+    // An input has a width of its own; without this it pushes the send button out of a narrow panel.
+    minWidth: 0,
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
     background: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)',
     border: `1px solid ${isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.1)'}`,
@@ -628,8 +631,8 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
 
   const activeBadgeStyle: React.CSSProperties = {
     ...badgeStyle,
-    background: 'rgba(255,255,255,0.3)',
-    color: '#FFFFFF',
+    background: isDarkMode ? 'rgba(255,255,255,0.3)' : 'rgba(15,23,42,0.1)',
+    color: isDarkMode ? '#FFFFFF' : '#0F172A',
   };
 
   const inactiveBadgeStyle: React.CSSProperties = {
@@ -772,7 +775,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
                   <span style={senderStyle}>{msg.sender}</span>
                 )}
                 {/* Timestamp */}
-                <span style={timestampStyle}>{msg.timestamp}</span>
+                <span style={timestampStyle(isMine)}>{msg.timestamp}</span>
                 {/* Reply button for incoming direct messages */}
                 {!isMine && !msg.group && (
                   <ModernTooltip message={`Reply to ${msg.sender}`} isDarkMode={isDarkMode}>
@@ -786,7 +789,7 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
                   </ModernTooltip>
                 )}
               </div>
-              <p style={messageTextStyle}>{msg.message}</p>
+              <p style={messageTextStyle(isMine)}>{msg.message}</p>
             </div>
           );
         })

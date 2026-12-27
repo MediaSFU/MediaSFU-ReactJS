@@ -137,7 +137,8 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
   const modalStyle: React.CSSProperties = {
     position: 'fixed',
     ...getPositionStyles(),
-    width: 'min(380px, calc(100vw - 32px))',
+    // Three choices for a host fit in one row; on a phone they wrap.
+    width: `min(${isHostExit ? 440 : 380}px, calc(100vw - 32px))`,
     opacity: isMounted ? 1 : 0,
     transform: isMounted
       ? position === 'center'
@@ -208,6 +209,9 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
     flexWrap: 'wrap',
   };
 
+  // Starts from the width of its words, so the row wraps before any label is cut.
+  const footerButtonStyle: React.CSSProperties = { flex: '1 1 auto' };
+
   return (
     <>
       <div className="ms-backdrop" style={overlayStyle} onClick={onConfirmExitClose} />
@@ -250,7 +254,7 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
             size="md"
             onPress={onConfirmExitClose}
             isDarkMode={isDarkMode}
-            style={{ flex: 1 }}
+            style={footerButtonStyle}
           >
             {cancelLabel || 'Cancel'}
           </PremiumButton>
@@ -260,7 +264,7 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
               size="md"
               onPress={() => handleConfirm(false)}
               isDarkMode={isDarkMode}
-              style={{ flex: 1 }}
+              style={footerButtonStyle}
             >
               {leaveLabel || 'Leave room'}
             </PremiumButton>
@@ -271,7 +275,7 @@ export const ModernConfirmExitModal: React.FC<ModernConfirmExitModalProps> = ({
             onPress={() => handleConfirm(true)}
             isDarkMode={isDarkMode}
             style={{
-              flex: 1,
+              ...footerButtonStyle,
               background: 'linear-gradient(135deg, #EF4444, #DC2626)',
             }}
           >

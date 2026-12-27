@@ -1,4 +1,6 @@
 import { Participant, Stream, ProcessConsumerTransportsAudioType, ProcessConsumerTransportsAudioParameters, Transport, BreakoutParticipant, EventType } from '../@types/types';
+import { translatedVoiceOf } from '../methods/breakoutRoomsMethods/resumeVoicesAfterGroups';
+import { setOriginalAudioElementSilenced } from './translationConsumerSwitch';
 
 export interface ResumePauseAudioStreamsParameters extends ProcessConsumerTransportsAudioParameters {
   breakoutRooms: BreakoutParticipant[][];
@@ -163,9 +165,25 @@ export const resumePauseAudioStreams = async ({
       }
     }
 
+    // Whoever is heard through a translated voice stays heard through it. That voice belongs
+    // to the group as its speaker does, and takes the place of the original. A translation mutes the original's player as
+    // well, and one that ended while its speaker sat elsewhere left it muted: the player goes on and off with its connection.
+    const heard = currentStreams.map((stream): Stream | Participant => {
+      const id = stream.producerId || stream.audioID;
+      const speaker = [...ref_participants, ...participants].find((one) => one.audioID === id);
+      if (!id || !speaker) return stream;
+      const state = Array.from<any>(parameters.speakerTranslationStates?.values?.() ?? [])
+        .find((one) => one?.speakerId === speaker.id || one?.speakerName === speaker.name);
+      const voiceId = translatedVoiceOf(speaker, id, parameters)
+        ?? (state?.originalProducerId ? translatedVoiceOf(speaker, state.originalProducerId, parameters) : undefined);
+      const isOff = consumerTransports.some((one) => one.producerId === id && one.consumer?.paused);
+      if (voiceId || isOff) setOriginalAudioElementSilenced(id, !!voiceId);
+      return voiceId ? ({ producerId: voiceId } as Stream) : stream;
+    });
+
     await processConsumerTransportsAudio({
       consumerTransports,
-      lStreams: currentStreams,
+      lStreams: heard,
       parameters,
     });
   } catch (error) {

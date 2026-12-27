@@ -298,9 +298,13 @@ import {
 import { LiveSubtitleProvider } from "../../contexts/LiveSubtitleContext";
 import {
   pauseOriginalProducer,
+  pauseOriginalIfTranslated,
   resumeOriginalProducer,
   isSpeakerInMyBreakoutRoom,
   stopConsumingTranslation,
+  stopConsumingTranslationsOfSpeaker,
+  translationsOfSpeaker,
+  TranslationSpeakerIds,
 } from "../../consumers/translationConsumerSwitch";
 
 import { captureCanvasStream } from "../../methods/whiteboardMethods/captureCanvasStream";
@@ -2605,6 +2609,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     normalizeListenPreferences(initialTranslationState?.listenPreferences)
   ); // Per-speaker listen preferences (speakerId -> language)
   const translationProducerMap = useRef<TranslationProducerMap>({}); // Map of original producer IDs to translation producers
+  const translationSpeakerIds = useRef<TranslationSpeakerIds>({}); // Which speaker each original producer belongs to
   const activeTranslationProducerIds = useRef<Set<string>>(new Set()); // Set of producer IDs that are translation audio
   const translationPlaybackRetryTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const translationPlaybackRetryLimit = 8;
@@ -3404,6 +3409,19 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
       translationProducerMap.current = value;
     }
   };
+  // Closes one speaker's translated voices only; returns their original producers.
+  const stopTranslationsOfSpeaker = (speakerId: string, originalProducerId?: string | null) =>
+    stopConsumingTranslationsOfSpeaker({
+      speakerId,
+      originalProducerId: originalProducerId || speakerTranslationStatesRef.current.get(speakerId)?.originalProducerId,
+      translationProducerMap: translationProducerMap.current,
+      translationSpeakerIds: translationSpeakerIds.current,
+      updateTranslationProducerMap,
+      activeTranslationProducerIds: activeTranslationProducerIds.current,
+      removeTranslationStream,
+      consumerTransports: consumerTransports.current,
+      updateConsumerTransports,
+    });
   const updateAvailableTranslationChannels = (speakerId: string, languages: string[], originalProducerId: string) => {
     availableTranslationChannels.current.set(speakerId, { languages, originalProducerId });
   };
@@ -4647,6 +4665,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
         // FIRST: Close any existing translation consumers for this same speaker (different language)
         // This prevents multiple translation streams playing simultaneously
         if (originalProducerId) {
+          translationSpeakerIds.current[originalProducerId] = speakerId;
           const existingTranslations = translationProducerMap.current[originalProducerId];
           if (existingTranslations) {
             const languagesToClose: string[] = [];
@@ -4726,16 +4745,26 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
           hostNewRoom: hostNewRoom.current,
         };
 
+        // Track this producer ID as a translation producer so consumerResume can identify it
+        activeTranslationProducerIds.current.add(producerId);
+
         if (originalProducerId) {
+          // Record the voice first, so an original that arrives from now on is paused too, and so we can
+          // find and close the voice if the listener switches languages
+          updateTranslationProducerMap((prev) => ({
+            ...prev,
+            [originalProducerId]: {
+              ...(prev[originalProducerId] || {}),
+              [language.toLowerCase()]: producerId,
+            },
+          }));
+
           await pauseOriginalProducer({
             originalProducerId,
             speakerId,
             parameters: breakoutParams,
           });
         }
-
-        // Track this producer ID as a translation producer so consumerResume can identify it
-        activeTranslationProducerIds.current.add(producerId);
 
         await signalNewConsumerTransport({
           remoteProducerId: producerId,
@@ -4748,20 +4777,6 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
             activeTranslationProducerIds: activeTranslationProducerIds.current,
           },
         });
-        
-        // Pause original producer if we have it
-        if (originalProducerId) {
-          // Update translation producer map to track this new translation
-          // This is important so we can find and close it if listener switches languages
-          updateTranslationProducerMap((prev) => ({
-            ...prev,
-            [originalProducerId]: {
-              ...(prev[originalProducerId] || {}),
-              [language.toLowerCase()]: producerId,
-            },
-          }));
-          
-        }
       },
 
       // Listener preference functions - sync with server for billing and routing
@@ -7114,8 +7129,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                     participant.translationOriginalProducerId
                   ) {
                     
-                    // Pause the original audio for this speaker (fallback in case connectRecvTransport missed it)
-                    await pauseOriginalProducer({
+                    // Pause the original audio if this speaker's translated voice is here (fallback in case connectRecvTransport missed it)
+                    await pauseOriginalIfTranslated({
                       originalProducerId: participant.translationOriginalProducerId,
                       speakerId: participant.name,
                       parameters: { ...getAllParams(), ...mediaSFUFunctions() },
@@ -7194,8 +7209,8 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                       participant.translationOriginalProducerId
                     ) {
                       
-                      // Pause the original audio for this speaker (fallback in case connectRecvTransport missed it)
-                      await pauseOriginalProducer({
+                      // Pause the original audio if this speaker's translated voice is here (fallback in case connectRecvTransport missed it)
+                      await pauseOriginalIfTranslated({
                         originalProducerId: participant.translationOriginalProducerId,
                         speakerId: participant.name,
                         parameters: { ...getAllParams(), ...mediaSFUFunctions() },
@@ -7725,15 +7740,18 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
               hostNewRoom: hostNewRoom.current,
             };
 
-            const shouldConsume = isSpeakerInMyBreakoutRoom(data.speakerId, breakoutParams);
+            if (data.originalProducerId) {
+              translationSpeakerIds.current[data.originalProducerId] = data.speakerId;
+            }
 
             await translationSubscribed({
               data,
               updateListenPreferences,
               updateTranslationProducerMap,
               showAlert,
-              // If producer is already ready, start consuming immediately
-              startConsumingTranslation: (shouldConsume && data.producerId) ? async (producerId: string) => {
+              // If producer is already ready, start consuming immediately. Also when the speaker sits in another group: the
+              // server holds the voice back until the groups allow it, and it is here when they end.
+              startConsumingTranslation: data.producerId ? async (producerId: string) => {
                 if (data.originalProducerId) {
                   await pauseOriginalProducer({
                     originalProducerId: data.originalProducerId,
@@ -7788,7 +7806,13 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
                 const originalProducerId = await stopConsumingTranslation({
                   speakerId,
                   language,
-                  translationProducerMap: translationProducerMap.current,
+                  // Two speakers can share a language, so look among this speaker's voices only
+                  translationProducerMap: translationsOfSpeaker(
+                    translationProducerMap.current,
+                    translationSpeakerIds.current,
+                    speakerId,
+                    speakerTranslationStatesRef.current.get(speakerId)?.originalProducerId
+                  ),
                   parameters: breakoutParams,
                 });
                 
@@ -7861,7 +7885,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
          * Handle when a speaker explicitly disables their translation
          * This is the authoritative signal to resume original audio
          */
-        socketDefault.on("translation:speakerDisabled", async (data: { speakerId: string; speakerName?: string }) => {
+        socketDefault.on("translation:speakerDisabled", async (data: { speakerId: string; speakerName?: string; originalProducerId?: string | null }) => {
           try {
 
             // Build breakout params for resuming original audio
@@ -7880,47 +7904,23 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
               hostNewRoom: hostNewRoom.current,
             };
 
-            // Skip if speaker is not in our breakout room
-            if (!isSpeakerInMyBreakoutRoom(data.speakerId, breakoutParams)) {
-              return;
-            }
-
-            // Find the original producer for this speaker from translation state
-            const speakerState = speakerTranslationStatesRef.current.get(data.speakerId);
-            const originalProducerId = speakerState?.originalProducerId;
-
-            // Resume original audio
-            if (originalProducerId) {
+            // Close this speaker's translated voices, then go back to their original audio.
+            // resumeOriginalProducer leaves it paused if they are in another breakout room.
+            const originals = stopTranslationsOfSpeaker(data.speakerId, data.originalProducerId);
+            for (const originalProducerId of originals) {
               await resumeOriginalProducer({
                 originalProducerId,
-                speakerId: data.speakerId,
-                parameters: breakoutParams,
+                speakerId: data.speakerName || data.speakerId,
+                parameters: { ...breakoutParams, consumerTransports: consumerTransports.current },
               });
-              
-              // Clean up any translation producers for this speaker's original producer
-              const translationMap = translationProducerMap.current;
-              if (translationMap && translationMap[originalProducerId]) {
-                for (const translationProducerId of Object.values(translationMap[originalProducerId])) {
-                  activeTranslationProducerIds.current?.delete?.(translationProducerId);
-                }
-              }
             }
-            
+
             // Clean up speaker translation state
             updateSpeakerTranslationStates((prev) => {
               const next = new Map(prev);
               next.delete(data.speakerId);
               return next;
             });
-
-            // Clean up translation producer map
-            if (originalProducerId) {
-              updateTranslationProducerMap((prev) => {
-                const next = { ...prev };
-                delete next[originalProducerId];
-                return next;
-              });
-            }
           } catch (error) {
             console.error('[Translation] Error handling speakerDisabled:', error);
           }
@@ -7972,9 +7972,9 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
         /**
          * Handle speaker output language change
          * When a speaker sets an output language, ALL consumers must:
-         * 1. Pause their consumer of the speaker's original audio
+         * 1. Keep the speaker's original audio until a translated voice exists (a captions-only room has none)
          * 2. Wait for translation producer to arrive via new-pipe-producer
-         * 3. Consume the translation producer instead
+         * 3. Consume the translation producer and pause the original
          * 
          * This is NOT optional - the speaker decides what everyone hears.
          */
@@ -7996,74 +7996,35 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
               hostNewRoom: hostNewRoom.current,
             };
 
-            // Skip if speaker is not in our breakout room
-            if (!isSpeakerInMyBreakoutRoom(data.speakerId, breakoutParams)) {
-              return;
-            }
+            // A speaker in another group: only remember the new language (below), so that their new voice is taken and heard
+            // when the groups end. An "off" still closes their voice; resumeOriginalProducer then leaves the original paused.
+            const elsewhere = data.enabled && !!data.outputLanguage && !isSpeakerInMyBreakoutRoom(data.speakerId, breakoutParams);
 
             // Check if this listener has an override for this speaker
             const listenerOverride = listenerTranslationOverrides.get(data.speakerId) || null;
 
-            await translationSpeakerOutputChanged({
+            if (!elsewhere) await translationSpeakerOutputChanged({
               data,
               pauseOriginalProducer: async (originalProducerId: string, speakerId: string) => {
-                await pauseOriginalProducer({
+                await pauseOriginalIfTranslated({
                   originalProducerId,
                   speakerId,
-                  parameters: breakoutParams,
+                  parameters: {
+                    ...breakoutParams,
+                    translationProducerMap: translationProducerMap.current,
+                    activeTranslationProducerIds: activeTranslationProducerIds.current,
+                  },
                 });
               },
               resumeOriginalProducer: async (originalProducerId: string, speakerId: string) => {
                 await resumeOriginalProducer({
                   originalProducerId,
-                  speakerId,
-                  parameters: breakoutParams,
+                  speakerId: data.speakerName || speakerId,
+                  parameters: { ...breakoutParams, consumerTransports: consumerTransports.current },
                 });
               },
-              stopConsumingTranslationForSpeaker: async () => {
-                // Find and close all translation consumers for this speaker
-                // Look through translationProducerMap to find any translation producers for this speaker
-                const producerMapCurrent = translationProducerMap.current;
-                
-                for (const [originalProducerId, langMap] of Object.entries(producerMapCurrent)) {
-                  for (const [, translationProducerId] of Object.entries(langMap)) {
-                    // Find the consumer transport for this translation producer
-                    const transportIndex = consumerTransports.current.findIndex(
-                      (t) => t.producerId === translationProducerId
-                    );
-                    
-                    if (transportIndex !== -1) {
-                      const transport = consumerTransports.current[transportIndex];
-                      
-                      // Close consumer on server
-                      if (transport.socket_ && transport.serverConsumerTransportId) {
-                        transport.socket_.emit(
-                          'consumer-close',
-                          { serverConsumerId: transport.serverConsumerTransportId },
-                          () => {}
-                        );
-                      }
-                      
-                      // Close consumer locally
-                      if (transport.consumer) {
-                        transport.consumer.close();
-                      }
-                      
-                      // Remove from tracking
-                      activeTranslationProducerIds.current.delete(translationProducerId);
-                      
-                      // Remove from consumerTransports
-                      consumerTransports.current.splice(transportIndex, 1);
-                      updateConsumerTransports([...consumerTransports.current]);
-                    }
-                  }
-                  
-                  // Clear the translation producer map entry
-                  delete producerMapCurrent[originalProducerId];
-                }
-                
-                // Update the ref
-                translationProducerMap.current = { ...producerMapCurrent };
+              stopConsumingTranslationForSpeaker: async (speakerId: string) => {
+                stopTranslationsOfSpeaker(speakerId, data.originalProducerId);
               },
               showAlert,
               listenerOverride,

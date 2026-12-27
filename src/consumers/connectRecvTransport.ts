@@ -1,5 +1,6 @@
 import { Socket } from "socket.io-client";
-import { ConsumerResumeType, ConsumerResumeParameters, Transport as TransportType, Participant } from "../@types/types";
+import { ConsumerResumeType, ConsumerResumeParameters, Transport as TransportType } from "../@types/types";
+import { hasTranslatedVoice } from "./translationConsumerSwitch";
 import { Consumer, Device, Transport } from "mediasoup-client/lib/types";
 
 // Type for speaker translation state tracking
@@ -149,35 +150,23 @@ export const connectRecvTransport = async ({
                     consumer,
                   });
 
-                  // For audio consumers, check if the speaker has active translation
-                  // If so, immediately pause this original audio consumer
+                  // This original may arrive after its translated voice: then pause it at once. A speaker with
+                  // translation on but no translated voice (captions only) stays audible.
                   // Wrap in try-catch to ensure translation issues don't break main consumer flow
                   if (params.kind === 'audio') {
                     try {
-                      const updatedParams = parameters.getUpdatedAllParams();
-                      const speakerTranslationStates = updatedParams.speakerTranslationStates as Map<string, SpeakerTranslationState> | undefined;
-                      const participants = updatedParams.participants as Participant[] | undefined;
+                      const { translationProducerMap, activeTranslationProducerIds } = parameters.getUpdatedAllParams();
 
-                      if (speakerTranslationStates && speakerTranslationStates.size > 0 && participants && participants.length > 0) {
-                        // Find which participant this audio producer belongs to
-                        const participant = participants.find(p => p.audioID === remoteProducerId);
-                        
-                        if (participant && participant.name) {
-                          // Check if this speaker has active translation
-                          const speakerState = speakerTranslationStates.get(participant.name);
-                          
-                          if (speakerState?.enabled && speakerState.originalProducerId === remoteProducerId) {
-                            // Pause the consumer locally
-                            consumer.pause();
-                            
-                            // Notify server to pause
-                            nsock.emit(
-                              'consumer-pause',
-                              { serverConsumerId: params.serverConsumerId },
-                              () => { /* Paused for translation */ }
-                            );
-                          }
-                        }
+                      if (hasTranslatedVoice(remoteProducerId, translationProducerMap, activeTranslationProducerIds)) {
+                        // Pause the consumer locally
+                        consumer.pause();
+
+                        // Notify server to pause
+                        nsock.emit(
+                          'consumer-pause',
+                          { serverConsumerId: params.serverConsumerId },
+                          () => { /* Paused for translation */ }
+                        );
                       }
                     } catch (error) {
                       // Don't let translation check break the main consumer flow

@@ -851,6 +851,25 @@ export const translationSpeakerOutputChanged: TranslationSpeakerOutputChangedTyp
       updateSpeakerTranslationState(speakerId, outputLanguage, originalProducerId);
     }
     
+    // Translation is off for this speaker, so no translated voice is coming in any language:
+    // back to the original, whatever language this listener had chosen.
+    if (!enabled) {
+      if (stopConsumingTranslationForSpeaker) {
+        await stopConsumingTranslationForSpeaker(speakerId);
+      }
+      if (resumeOriginalProducer && originalProducerId) {
+        await resumeOriginalProducer(originalProducerId, speakerId);
+      }
+      if (showAlert) {
+        showAlert({
+          message: `${speakerName} returned to original language`,
+          type: 'info',
+          duration: 3000,
+        });
+      }
+      return;
+    }
+
     // Check if listener has an override that affects whether we pause/resume original
     const listenerWantsOriginal = listenerOverride?.wantOriginal === true;
     const listenerWantsDifferentLanguage = listenerOverride?.preferredLanguage && 
@@ -878,7 +897,7 @@ export const translationSpeakerOutputChanged: TranslationSpeakerOutputChangedTyp
       return;
     }
     
-    if (enabled && outputLanguage && originalProducerId) {
+    if (outputLanguage && originalProducerId) {
       // Speaker has enabled translation output
       // Pause the original audio - translation producer will arrive via new-pipe-producer
       if (pauseOriginalProducer) {
@@ -892,8 +911,8 @@ export const translationSpeakerOutputChanged: TranslationSpeakerOutputChangedTyp
           duration: 3000,
         });
       }
-    } else if (!enabled || !outputLanguage) {
-      // Speaker disabled translation or set to original
+    } else if (!outputLanguage) {
+      // Speaker set their output to the original
       // 1. Stop consuming translation and close the consumer
       if (stopConsumingTranslationForSpeaker) {
         await stopConsumingTranslationForSpeaker(speakerId);
@@ -902,14 +921,6 @@ export const translationSpeakerOutputChanged: TranslationSpeakerOutputChangedTyp
       // 2. Resume original audio consumer
       if (resumeOriginalProducer && originalProducerId) {
         await resumeOriginalProducer(originalProducerId, speakerId);
-      }
-      
-      if (showAlert && !enabled) {
-        showAlert({
-          message: `${speakerName} returned to original language`,
-          type: 'info',
-          duration: 3000,
-        });
       }
     }
   } catch (err) {

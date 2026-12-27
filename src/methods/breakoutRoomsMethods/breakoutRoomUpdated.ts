@@ -1,6 +1,7 @@
 import { generatePageContent, GeneratePageContentParameters } from "../../consumers/generatePageContent";
 import { BreakoutParticipant, BreakoutRoomUpdatedData, OnScreenChangesParameters, OnScreenChangesType, Participant, RePortParameters, RePortType, ShowAlert } from "../../@types/types";
 import { clearBreakoutTimer, scheduleBreakoutWarning, setBreakoutTimer } from "./breakoutTimer";
+import { resumeVoicesAfterGroups } from "./resumeVoicesAfterGroups";
 
 export interface BreakoutRoomUpdatedParameters extends OnScreenChangesParameters, RePortParameters, GeneratePageContentParameters {
 
@@ -217,6 +218,8 @@ export const breakoutRoomUpdated = async ({
     } else if (data.status === "ended") {
       breakOutRoomEnded = true;
       updateBreakOutRoomEnded(true);
+      // The server forgets the host's group too. Kept, the next groups would begin with the host in the old one.
+      updateHostNewRoom(-1);
       // A participant goes back to the main room's first page, not whichever main page is last.
       if (islevel !== "2" && parameters.currentUserPage !== 0) {
         parameters.updateCurrentUserPage?.(0);
@@ -227,7 +230,11 @@ export const breakoutRoomUpdated = async ({
       if (data.endReason === "timer") {
         showAlert?.({ message: "Breakout rooms have ended: time is up", type: "info", duration: 5000 });
       }
-      await onScreenChanges({ changed: true, parameters });
+      try {
+        await onScreenChanges({ changed: true, parameters });
+      } finally {
+        resumeVoicesAfterGroups(parameters);
+      }
       if (islevel === "2") {
         await rePort({ restart: true, parameters });
       }

@@ -54,7 +54,7 @@ export interface ResumeOriginalProducerOptions {
 export type PauseOriginalProducerType = (options: PauseOriginalProducerOptions) => Promise<void>;
 export type ResumeOriginalProducerType = (options: ResumeOriginalProducerOptions) => Promise<void>;
 
-const setOriginalAudioElementSilenced = (producerId: string, silenced: boolean) => {
+export const setOriginalAudioElementSilenced = (producerId: string, silenced: boolean) => {
   if (typeof document === 'undefined') {
     return;
   }
@@ -89,7 +89,7 @@ const setOriginalAudioElementSilenced = (producerId: string, silenced: boolean) 
  * - Regular participants: must be in the same limitedBreakRoom
  */
 export const isSpeakerInMyBreakoutRoom = (
-  speakerName: string,
+  speaker: string,
   parameters: TranslationConsumerSwitchParameters
 ): boolean => {
   const {
@@ -103,6 +103,9 @@ export const isSpeakerInMyBreakoutRoom = (
     breakoutRooms = [],
     member = "",
   } = parameters;
+
+  // The translation messages name the speaker by id, the groups by name.
+  const speakerName = participants.find((p) => p.id && p.id === speaker)?.name ?? speaker;
 
   // If breakout rooms are not active, everyone is in the same room
   if (!breakOutRoomStarted || breakOutRoomEnded) {
@@ -203,6 +206,30 @@ export const pauseOriginalProducer: PauseOriginalProducerType = async ({
     }
   } catch (error) {
     console.error('[TranslationSwitch] Error pausing original producer:', error);
+  }
+};
+
+/**
+ * Does this listener have a translated voice of this original? A speaker with translation on is not enough: a
+ * captions-only room never has one, and in a voice room it comes only with the first translated words.
+ */
+export const hasTranslatedVoice = (
+  originalProducerId: string,
+  translationProducerMap?: Record<string, Record<string, string>>,
+  activeTranslationProducerIds?: Set<string>
+): boolean =>
+  Object.values(translationProducerMap?.[originalProducerId] || {}).some(
+    (voiceId) => activeTranslationProducerIds?.has(voiceId) === true
+  );
+
+/**
+ * Pause the original of a speaker whose translation is on, but only when its translated voice is here to replace it.
+ * Until then the original keeps playing; startConsumingTranslation pauses it when the voice arrives.
+ */
+export const pauseOriginalIfTranslated: PauseOriginalProducerType = async (options) => {
+  const { translationProducerMap, activeTranslationProducerIds } = options.parameters;
+  if (hasTranslatedVoice(options.originalProducerId, translationProducerMap, activeTranslationProducerIds)) {
+    await pauseOriginalProducer(options);
   }
 };
 
@@ -424,6 +451,82 @@ export const stopConsumingTranslation: StopConsumingTranslationType = async (opt
     console.error('[TranslationSwitch] Error stopping translation consumer:', error);
     return null;
   }
+};
+
+/** Which speaker each original audio producer belongs to: originalProducerId → speakerId. */
+export type TranslationSpeakerIds = Record<string, string>;
+
+/**
+ * The part of the translation map that belongs to one speaker. The map is keyed by original
+ * producer, so the speaker is found by the owner recorded when their translation was consumed,
+ * or by the original producer the server names.
+ */
+export const translationsOfSpeaker = (
+  translationProducerMap: Record<string, Record<string, string>>,
+  translationSpeakerIds: TranslationSpeakerIds,
+  speakerId: string,
+  originalProducerId?: string | null
+): Record<string, Record<string, string>> =>
+  Object.fromEntries(
+    Object.entries(translationProducerMap).filter(
+      ([origId]) => origId === originalProducerId || translationSpeakerIds[origId] === speakerId
+    )
+  );
+
+export interface StopConsumingTranslationsOfSpeakerOptions {
+  speakerId: string;
+  originalProducerId?: string | null;
+  translationProducerMap: Record<string, Record<string, string>>;
+  translationSpeakerIds: TranslationSpeakerIds;
+  updateTranslationProducerMap: (map: Record<string, Record<string, string>>) => void;
+  activeTranslationProducerIds?: Set<string>;
+  removeTranslationStream?: (producerId: string) => void;
+  consumerTransports: Transport[];
+  updateConsumerTransports: (transports: Transport[]) => void;
+}
+
+/**
+ * Close every translated voice of ONE speaker, and leave the other speakers' voices alone.
+ * Returns the speaker's original producer ids, so the caller can resume them.
+ */
+export const stopConsumingTranslationsOfSpeaker = ({
+  speakerId,
+  originalProducerId,
+  translationProducerMap,
+  translationSpeakerIds,
+  updateTranslationProducerMap,
+  activeTranslationProducerIds,
+  removeTranslationStream,
+  consumerTransports,
+  updateConsumerTransports,
+}: StopConsumingTranslationsOfSpeakerOptions): string[] => {
+  const theirs = translationsOfSpeaker(translationProducerMap, translationSpeakerIds, speakerId, originalProducerId);
+  const voiceIds = new Set(Object.values(theirs).flatMap((languages) => Object.values(languages)));
+
+  for (const transport of consumerTransports.filter((t) => voiceIds.has(t.producerId))) {
+    try {
+      if (transport.socket_ && transport.serverConsumerTransportId) {
+        transport.socket_.emit('consumer-close', { serverConsumerId: transport.serverConsumerTransportId }, () => {});
+      }
+      transport.consumer?.close();
+      transport.consumerTransport?.close();
+    } catch (error) {
+      console.error('[TranslationSwitch] Error closing a translated voice:', error);
+    }
+  }
+
+  if (consumerTransports.some((t) => voiceIds.has(t.producerId))) {
+    updateConsumerTransports(consumerTransports.filter((t) => !voiceIds.has(t.producerId)));
+  }
+  for (const voiceId of voiceIds) {
+    activeTranslationProducerIds?.delete(voiceId);
+    removeTranslationStream?.(voiceId);
+  }
+  updateTranslationProducerMap(
+    Object.fromEntries(Object.entries(translationProducerMap).filter(([origId]) => !(origId in theirs)))
+  );
+
+  return Array.from(new Set([...(originalProducerId ? [originalProducerId] : []), ...Object.keys(theirs)]));
 };
 
 export const syncTranslationStateAfterBreakoutChange = async (

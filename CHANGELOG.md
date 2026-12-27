@@ -2,12 +2,11 @@
 
 Repairs for rooms with separate groups (breakout rooms) and for live translation. No change is needed in your app.
 
-- **When separate groups end, everybody hears everybody again.** Before, the pictures of the other groups came back but not their voices, so people went on hearing only their old group.
-- **While groups run, you hear a translated speaker of your group.** Before, that speaker could go silent when the groups started or changed.
-- **When one speaker turns translation off, only that speaker's translated voice ends.** Before, the translated voices of all speakers ended with it.
-- **With captions only, a speaker's own voice is no longer paused.**
-- **The host is heard in the main room again** when groups are started a second time after the host had visited one.
-- With two translated languages of one speaker open, only one plays after the groups.
+- **When separate groups end, everybody hears everybody again.**
+- **While groups run, you go on hearing a translated speaker of your group.**
+- **Translated audio now ends with translation, speaker by speaker.** The other translated voices go on.
+- **With captions only, a translated speaker is heard in their own voice.**
+- **The host is heard in the main room** when groups are started a second time after the host had visited one.
 
 ## 4.9.0 — 2026-12-23
 

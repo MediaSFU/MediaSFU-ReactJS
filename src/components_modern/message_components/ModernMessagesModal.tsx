@@ -456,17 +456,19 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
     gap: `${MediasfuSpacing.sm}px`,
   };
 
+  const own = MediasfuColors.ownMessage();
+
   const messageStyle = (isMine: boolean): React.CSSProperties => ({
     maxWidth: '80%',
     alignSelf: isMine ? 'flex-end' : 'flex-start',
     padding: `${MediasfuSpacing.sm}px ${MediasfuSpacing.md}px`,
     borderRadius: MediasfuBorders.md,
     background: isMine
-      ? MediasfuColors.ownMessageGradient()
+      ? own.background
       : isDarkMode
         ? 'rgba(255,255,255,0.1)'
         : 'rgba(0,0,0,0.05)',
-    color: isMine ? '#FFFFFF' : isDarkMode ? '#FFFFFF' : '#1F2937',
+    color: isMine ? own.text : isDarkMode ? '#FFFFFF' : '#1F2937',
   });
 
   const messageHeaderStyle: React.CSSProperties = {
@@ -492,14 +494,14 @@ export const ModernMessagesModal: React.FC<ModernMessagesModalProps> = ({
 
   const messageTextStyle = (isMine: boolean): React.CSSProperties => ({
     ...MediasfuTypography.getBodyMedium(isDarkMode),
-    ...(isMine ? { color: '#FFFFFF' } : {}),
+    ...(isMine ? { color: own.text } : {}),
     margin: 0,
     wordBreak: 'break-word',
   });
 
   const timestampStyle = (isMine: boolean): React.CSSProperties => ({
     fontSize: MediasfuTypography.sizeMicro,
-    color: isMine ? 'rgba(255,255,255,0.9)' : isDarkMode ? '#CBD5E1' : '#475569',
+    color: isMine ? own.time : isDarkMode ? '#CBD5E1' : '#475569',
   });
 
   const replyButtonStyle: React.CSSProperties = {

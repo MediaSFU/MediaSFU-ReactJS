@@ -7,7 +7,7 @@ Repairs for rooms with separate groups (breakout rooms), live translation and th
 - **Translated audio now ends with translation, speaker by speaker.** The other translated voices go on.
 - **With captions only, a translated speaker is heard in their own voice.**
 - **The host is heard in the main room** when groups are started a second time after the host had visited one.
-- **Chat and leave window, easier to read.** Your own messages have white text on a slightly deeper shade, in your own color if you set one. The send button stays in view in a narrow side panel, and every choice in the leave window shows its full words.
+- **Chat and leave window, easier to read.** Your own messages stand out clearly, also in your own color: dark text on a bright one, white text on the others. The send button stays in view in a narrow side panel, and every choice in the leave window shows its full words.
 
 ## 4.9.0 — 2026-12-23
 

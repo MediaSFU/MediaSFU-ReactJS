@@ -55,7 +55,7 @@ describe.each([['light', false], ['dark', true]])('chat, %s look', (_name, isDar
     const text = screen.getByText('my own words');
     const bubble = text.parentElement as HTMLElement;
     const time = bubble.querySelector('span') as HTMLElement;
-    const grounds = colours(MediasfuColors.ownMessageGradient()); // the test DOM knows no gradients
+    const grounds = colours(MediasfuColors.ownMessage().background); // the test DOM knows no gradients
     expect(grounds.length).toBeGreaterThan(1);
     for (const ground of grounds) {
       expect(contrast(colours(text.style.color)[0], ground)).toBeGreaterThanOrEqual(4.5);
@@ -77,18 +77,41 @@ describe.each([['light', false], ['dark', true]])('chat, %s look', (_name, isDar
 describe('your own bubble in the colors of the room', () => {
   afterEach(() => MediasfuColors.applyRoomColors());
 
-  it.each(['#FACC15', '#FFFFFF', '#22D3EE', '#7C3AED', '#0F172A'])('white text reads well on %s', (accent) => {
-    const plain = MediasfuColors.ownMessageGradient();
+  const readable = () => {
+    const { background, text, time } = MediasfuColors.ownMessage();
+    for (const ground of colours(background)) {
+      expect(contrast(colours(text)[0], ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(colours(time, ground)[0], ground)).toBeGreaterThanOrEqual(4.5);
+    }
+  };
+
+  it.each(['#FACC15', '#FFFFFF', '#22D3EE', '#F97316', '#22C55E', '#14B8A6'])('bright %s stays as it is, with dark text', (accent) => {
     MediasfuColors.applyRoomColors({ accent });
-    expect(MediasfuColors.ownMessageGradient()).not.toBe(plain);
-    for (const ground of colours(MediasfuColors.ownMessageGradient())) {
-      expect(contrast([255, 255, 255], ground)).toBeGreaterThanOrEqual(5.4);
-      expect(contrast(colours('rgba(255,255,255,0.9)', ground)[0], ground)).toBeGreaterThanOrEqual(4.5); // the time
+    expect(MediasfuColors.ownMessage()).toMatchObject({ text: '#0F172A', background: expect.stringMatching(new RegExp(`${accent} 0%`, 'i')) });
+    readable();
+  });
+
+  it.each(['#3B82F6', '#EF4444', '#0D9488', '#7C3AED', '#1E3A8A', '#0F172A', '#000000'])('%s gets white text', (accent) => {
+    MediasfuColors.applyRoomColors({ accent });
+    expect(MediasfuColors.ownMessage().text).toBe('#FFFFFF');
+    readable();
+  });
+
+  it('every color a customer can choose stays readable', () => {
+    for (let r = 0; r < 256; r += 51) for (let g = 0; g < 256; g += 51) for (let b = 0; b < 256; b += 51) {
+      MediasfuColors.applyRoomColors({ accent: `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}` });
+      readable();
     }
   });
 
   it('leaves a color alone that is dark enough', () => {
     MediasfuColors.applyRoomColors({ accent: '#1E3A8A' });
-    expect(MediasfuColors.ownMessageGradient().toUpperCase()).toContain('#1E3A8A 0%');
+    expect(MediasfuColors.ownMessage().background.toUpperCase()).toContain('#1E3A8A 0%');
+  });
+
+  it.each([false, true])('the chat uses it, dark look: %s', (isDarkMode) => {
+    MediasfuColors.applyRoomColors({ accent: '#FACC15' });
+    open(isDarkMode);
+    expect(screen.getByText('my own words')).toHaveStyle({ color: '#0F172A' });
   });
 });

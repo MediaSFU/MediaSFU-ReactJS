@@ -138,7 +138,7 @@ export const resumePauseAudioStreams = async ({
         ) {
           let producerId = stream.producerId || stream.audioID;
           // Muted people carry no sound id: they are found by the name kept with their sound.
-          const matchingParticipant = ownerOfSound(producerId, parameters, ref_participants as any);
+          const matchingParticipant = ownerOfSound(producerId, parameters, [...participants, ...ref_participants] as any); // ref_participants is renewed only when the page is laid out
           return (
             matchingParticipant && matchingParticipant.name == participant.name
           );
@@ -170,7 +170,7 @@ export const resumePauseAudioStreams = async ({
     // well, and one that ended while its speaker sat elsewhere left it muted: the player goes on and off with its connection.
     const heard = currentStreams.map((stream): Stream | Participant => {
       const id = stream.producerId || stream.audioID;
-      const speaker = ownerOfSound(id, parameters, [...ref_participants, ...participants]);
+      const speaker = ownerOfSound(id, parameters, [...participants, ...ref_participants]);
       if (!id || !speaker) return stream;
       const state = Array.from<any>(parameters.speakerTranslationStates?.values?.() ?? [])
         .find((one) => one?.speakerId === speaker.id || one?.speakerName === speaker.name);

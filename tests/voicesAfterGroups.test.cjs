@@ -32,6 +32,7 @@ function load(relative) {
 const { breakoutRoomUpdated } = load('src/methods/breakoutRoomsMethods/breakoutRoomUpdated.ts');
 const { producerMediaResumed } = load('src/producers/socketReceiveMethods/producerMediaResumed.ts');
 const { connectRecvTransport } = load('src/consumers/connectRecvTransport.ts');
+const { generatePageContent } = load('src/consumers/generatePageContent.ts');
 const { dispStreams } = load('src/consumers/dispStreams.ts');
 const { resumePauseStreams } = load('src/consumers/resumePauseStreams.ts');
 const { resumePauseAudioStreams } = load('src/consumers/resumePauseAudioStreams.ts');
@@ -83,6 +84,7 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
   p.updateUpdateMainWindow = () => {}; p.updateLStreams = () => {}; p.updateNForReadjustRecord = () => {}; p.updateShowMiniView = () => {}; p.updateMainWindow = false;
   p.getUpdatedAllParams = () => ({ ...p });
   p.onScreenChanges = async () => { // as the page does it: the page this person is on is drawn again
+    p.ref_participants = p.participants; // the page renews its own list only here
     const breakRoom = p.breakOutRoomStarted && !p.breakOutRoomEnded ? p.currentUserPage - p.mainRoomsLength : -1;
     // Its pictures: those of the group that is shown, or of everybody.
     const inGroups = p.breakoutRooms.flat().map((one) => one.name), shown = breakRoom >= 0 ? p.breakoutRooms[breakRoom].map((one) => one.name) : null;
@@ -95,9 +97,9 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
     p, muted, refused, slow, transports: consumerTransports,
     start: (groups, more = {}) => { p.paginatedStreams = [[], ...groups.map(() => [])]; return tell({ status: 'started', breakoutRooms: groups.map((group) => group.map((name) => ({ name }))), ...more }); },
     // As the server does it: a muted person has no sound id; unmuting sends a message to all and brings the same id back.
-    mute: (name) => { muted.add(name); p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: true, audioID: '' } : one)); },
+    mute: (name) => { muted.add(name); p.participants = p.participants.map((one) => (one.name === name ? { ...one, muted: true, audioID: '' } : one)); },
     unmute: async (name, idAfter = 0) => {
-      const id = () => { muted.delete(name); p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: `${name}-own` } : one)); };
+      const id = () => { muted.delete(name); p.participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: `${name}-own` } : one)); };
       if (!idAfter) id();
       await producerMediaResumed({ name, kind: 'audio', parameters: { ...p } });
       if (idAfter) { await wait(idAfter); id(); }
@@ -107,7 +109,7 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
     newSound: async (name, id, idAfter = 0) => {
       p.consumerTransports.filter((one) => one.name === name && one.consumer.kind === 'audio').forEach((one) => { one.consumer.closed = true; });
       muted.delete(name);
-      const carry = () => { p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: id } : one)); };
+      const carry = () => { p.participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: id } : one)); };
       if (!idAfter) carry();
       const made = sound(id, name);
       const consumerResume = async () => {
@@ -127,7 +129,7 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
       p.consumerTransports = p.consumerTransports.filter((one) => one.consumer.kind !== 'video' || !one.consumer.closed);
       const id = on ? `${name}-video-${(cameras += 1)}` : '';
       p.allVideoStreams = p.allVideoStreams.filter((one) => one.name !== name);
-      p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, videoID: id } : one));
+      p.participants = p.participants.map((one) => (one.name === name ? { ...one, videoID: id } : one));
       if (!on) return;
       const made = sound(id, name); made.consumer.kind = 'video';
       const consumerResume = async () => { p.allVideoStreams = [...p.allVideoStreams, { producerId: id, name }]; };
@@ -138,7 +140,9 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
       await p.onScreenChanges(); // a new picture draws the page again
     },
     sees: () => p.consumerTransports.filter((one) => one.consumer.kind === 'video' && !one.consumer.paused && !one.consumer.closed && !one.server.paused).map((one) => one.name).sort().join(' '),
-    joins: (name) => { p.participants = p.ref_participants = [...p.participants, { id: `id-${name}`, name, audioID: '', videoID: '', muted: true, isBanned: false, islevel: '1' }]; },
+    joins: (name) => { p.participants = [...p.participants, { id: `id-${name}`, name, audioID: '', videoID: '', muted: true, isBanned: false, islevel: '1' }]; },
+    // Turning a page does not renew the page's own list of people. group -1: the main page.
+    turnTo: async (group) => { await generatePageContent({ page: group < 0 ? 0 : p.mainRoomsLength + group, parameters: { ...p }, breakRoom: group, inBreakRoom: group >= 0 }); await wait(5); },
     end: () => tell({ status: 'ended', breakoutRooms: [] }),
     hears: () => p.consumerTransports.filter((one) => one.consumer.kind === 'audio' && !one.consumer.paused && !one.consumer.closed && one.consumer.track.enabled && !one.server.paused && !muted.has(one.name) && !players.some((player) => player.dataset.producerId === one.producerId && (player.muted || player.paused))).map((one) => one.producerId).sort().join(' '),
   };
@@ -569,6 +573,31 @@ const cases = {
       assert.equal(r.sees(), [...names].sort().join(' '), `camera off ${off}, on ${on}`);
       assert.equal(r.hears(), all);
     }
+  },
+  'muted when the groups begin, unmuted inside, then I turn to the main page and back: still heard': async () => {
+    const r = room();
+    r.mute('ama');
+    await r.start(groups);
+    await r.unmute('ama');
+    await wait(1300);
+    await r.turnTo(-1);
+    assert.equal(r.hears(), 'host-own');
+    await r.turnTo(0);
+    assert.equal(r.hears(), 'ama-own ben-own');
+  },
+  'the host opens the page of a group whose members unmuted inside, or got a new microphone: hears them': async () => {
+    const r = room({ me: 'host' });
+    r.mute('kofi');
+    await r.start([['me', 'ama', 'ben'], ['kofi', 'esi']]);
+    await r.unmute('kofi');
+    await r.newSound('esi', 'esi-two', 50);
+    await wait(1300);
+    await r.turnTo(1);
+    assert.equal(r.hears(), 'esi-two kofi-own');
+    await r.turnTo(0);
+    assert.equal(r.hears(), 'ama-own ben-own me-own');
+    await r.end();
+    assert.equal(r.hears(), 'ama-own ben-own esi-two kofi-own me-own');
   },
   'a sound whose owner nobody knows stays off while groups run': async () => {
     const r = room();

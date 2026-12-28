@@ -637,12 +637,24 @@ const cases = {
     assert.equal(both, false);
     assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-fr');
   },
-  'a sound whose owner nobody knows stays off while groups run': async () => {
+  'a sound whose owner nobody knows stays off while groups run, and is heard after the end': async () => {
     const r = room();
     await r.start(groups);
     await r.newSound('ghost', 'ghost-own');
     await wait(1300);
     assert.equal(r.hears(), 'ama-own ben-own');
+    await r.end();
+    assert.equal(r.hears(), `ama-own ben-own esi-own ghost-own host-own kofi-own`, 'after the end nothing is lost');
+  },
+  'I joined while they were muted, and their sound never gets a name: heard after the end': async () => {
+    const r = room();
+    r.p.audStreamNames = r.p.audStreamNames.filter((one) => one.name !== 'kofi');
+    r.mute('kofi');
+    await r.start(groups);
+    await r.end();
+    r.muted.delete('kofi'); // unmuted, but the server names an old sound
+    await wait(1300);
+    assert.equal(r.hears(), all);
   },
   'a new sound in a room without groups stays on': async () => {
     const r = room();

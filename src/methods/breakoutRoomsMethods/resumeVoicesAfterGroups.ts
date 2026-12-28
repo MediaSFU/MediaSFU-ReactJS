@@ -1,6 +1,6 @@
 import { Participant, Transport } from "../../@types/types";
 import { hasTranslatedVoice, isSpeakerInMyBreakoutRoom, setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
-import { isInShownGroup, isTranslatedVoice, ownerOfSound, ownersOfSounds } from "./soundOwner";
+import { isInShownGroup, isNameless, isTranslatedVoice, ownerOfSound, ownersOfSounds } from "./soundOwner";
 import { getLocallyPausedProducerIds } from "../utils/headless/sessionExtras";
 
 type Live = Record<string, any>;
@@ -67,6 +67,14 @@ const isInMyGroup = (name: string, live: Live): boolean => {
   const person = ((live.participants || []) as Participant[]).find((one) => one.name === name);
   return isSpeakerInMyBreakoutRoom(name, live as any) || (!!person && isInShownGroup(person, live));
 };
+
+/** After the groups: a sound of nobody ever named that nothing else keeps off, neither a translation nor this listener. */
+const isFreeOfGroups = (sound: Transport, live: Live): boolean =>
+  !groupsRun(live) && sound.consumer.kind === "audio" && !sound.consumer.closed &&
+  !ownerOfSound(sound.producerId, live) && isNameless(sound.producerId, sound.consumer, live) &&
+  !((live.participants || []) as Participant[]).some((person) => person.ScreenAudioID === sound.producerId) &&
+  !isTranslatedVoice(sound.producerId, live) && !hasTranslatedVoice(sound.producerId, live.translationProducerMap, live.activeTranslationProducerIds) &&
+  !getLocallyPausedProducerIds().includes(sound.producerId);
 
 /** New sounds that were turned off here because their owner wasn't known or sits in another group. */
 const heldByGroups = new WeakSet<object>();
@@ -149,6 +157,11 @@ export const resumeVoicesAfterGroups = (
     });
   });
 
+  // Sounds that nobody was ever named for: the groups held them back, and without groups they are heard.
+  if (!name) ((live.consumerTransports || []) as Transport[]).forEach((sound) => {
+    if (sound.consumer?.paused && isFreeOfGroups(sound, live)) turnOn(sound, () => isFreeOfGroups(sound, parameters.getUpdatedAllParams()));
+  });
+
   // A change of the page that began before the end pauses people about 100 ms later: look again.
   if (looks.length) {
     setTimeout(() => {
@@ -197,7 +210,7 @@ export const settleNewSound = (producerId: string, parameters: Source, looks: nu
       } else if (!waitsForVoice) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
     } else if (sound && live.breakOutRoomEnded && heldByGroups.has(sound.consumer) && !waitsForVoice) {
       if (owner) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
-      else if (!getLocallyPausedProducerIds().includes(producerId)) turnOn(sound, () => !groupsRun(parameters.getUpdatedAllParams()));
+      else if (isFreeOfGroups(sound, live)) turnOn(sound, () => isFreeOfGroups(sound, parameters.getUpdatedAllParams()));
     }
     if (looks.length > 1) setTimeout(() => settleNewSound(producerId, parameters, looks.slice(1)), looks[1]);
   } catch {

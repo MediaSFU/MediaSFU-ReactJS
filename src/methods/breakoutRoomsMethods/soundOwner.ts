@@ -40,6 +40,10 @@ export const ownersOfSounds = (live: Live, people: Participant[] = live.particip
   return owners;
 };
 
+/** Nobody was ever named for this sound, so it is not somebody who has left or was removed. */
+export const isNameless = (producerId: string, consumer: object, live: Live): boolean =>
+  !learned.has(consumer) && !((live.audStreamNames || []) as { producerId?: string; name?: string }[]).some((one) => one.producerId === producerId && one.name);
+
 export const ownerOfSound = (producerId: string | null | undefined, live: Live, people?: Participant[]): Participant | undefined =>
   producerId ? ownersOfSounds(live, people).get(producerId) ?? (people ?? live.participants ?? []).find((person: Participant) => person.audioID === producerId) : undefined;
 

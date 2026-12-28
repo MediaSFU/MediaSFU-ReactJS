@@ -9,7 +9,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../src');
 const cache = new Map();
 const nothing = () => new Proxy(function () {}, { get: (_t, key) => (key === '__esModule' ? true : key === Symbol.toPrimitive ? () => '' : key === 'then' ? undefined : nothing()), apply: () => nothing(), construct: () => nothing() });
-const OWN = /(connectRecvTransport|consumerResume|waitingPictures|allMembers|allMembersRest|resumeVoicesAfterGroups|soundOwner|sessionExtras)$/;
+const OWN = /(connectRecvTransport|consumerResume|waitingPictures|allMembers|allMembersRest|breakoutRoomUpdated|resumeVoicesAfterGroups|soundOwner|sessionExtras)$/;
 function load(file) {
   if (cache.has(file)) return cache.get(file);
   const module = { exports: {} };
@@ -23,6 +23,7 @@ const { connectRecvTransport } = load(path.join(root, 'consumers/connectRecvTran
 const { consumerResume } = load(path.join(root, 'consumers/consumerResume.tsx'));
 const { allMembers } = load(path.join(root, 'producers/socketReceiveMethods/allMembers.ts'));
 const { allMembersRest } = load(path.join(root, 'producers/socketReceiveMethods/allMembersRest.ts'));
+const { breakoutRoomUpdated } = load(path.join(root, 'methods/breakoutRoomsMethods/breakoutRoomUpdated.ts'));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `me` watches; ids: whose camera or screen the list names. */
@@ -59,6 +60,7 @@ function room({ viewer = '1' } = {}) {
       await (rest ? allMembersRest(common) : allMembers({ ...common, requests: [], requestss: [] }));
       await wait(5);
     },
+    groups: async (ids) => { await breakoutRoomUpdated({ data: { status: 'started', breakoutRooms: [[{ name: 'ama' }]], members: people(ids) }, parameters: bag() }); await wait(5); },
     off: (id) => { p.consumerTransports.filter((one) => one.producerId === id).forEach((one) => { one.consumer.closed = true; }); p.consumerTransports = p.consumerTransports.filter((one) => one.producerId !== id); },
     cameras: () => [...p.allVideoStreams, ...p.oldAllStreams].map((one) => one.producerId).sort().join(' '),
     screen: () => p.remoteScreenStream.map((one) => one.producerId).join(' '),
@@ -74,6 +76,7 @@ const cases = {
   'the list comes while the picture is being started': async (viewer) => { const r = room({ viewer }); r.slowly(30); await r.picture('ama-1'); await wait(10); r.slowly(0); await r.list({ ama: 'ama-1' }); await wait(60); assert.equal(r.cameras(), 'ama-1'); },
   'turned off while waiting: not shown': async (viewer) => { const r = room({ viewer }); await r.picture('ama-1'); r.off('ama-1'); await r.list({}); await r.list({ ama: 'ama-1' }); assert.equal(r.cameras(), ''); await r.list({ ama: 'ama-2' }); await r.picture('ama-2'); assert.equal(r.cameras(), 'ama-2'); },
   'the person leaves while waiting: forgotten': async (viewer) => { const r = room({ viewer }); await r.picture('ama-1'); await r.list({}, { gone: ['ama'] }); assert.equal(r.cameras(), ''); r.off('ama-1'); await r.list({ ama: 'ama-1' }); assert.equal(r.cameras(), ''); },
+  "the host's new list comes with the groups": async (viewer) => { if (viewer !== '2') return; const r = room({ viewer }); await r.picture('ama-1'); await r.groups({ ama: 'ama-1' }); assert.equal(r.cameras(), 'ama-1'); },
   'my own camera stays out': async (viewer) => { const r = room({ viewer }); await r.picture('me-1'); await r.list({ me: 'me-1' }); assert.equal(r.cameras(), ''); },
   'a shared screen first, then the list': async (viewer) => { const r = room({ viewer }); await r.picture('ama-s'); assert.equal(r.screen(), ''); await r.list({ 'ama-screen': 'ama-s' }); assert.equal(r.screen(), 'ama-s'); assert.equal(r.cameras(), ''); },
 };

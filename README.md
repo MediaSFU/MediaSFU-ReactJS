@@ -111,7 +111,7 @@ const account = {
 
 const created = await createRoomOnMediaSFU({
   payload: {
-    action: 'create', userName: 'dana', duration: 60, capacity: 10, eventType: 'conference',
+    action: 'create', userName: 'dana', duration: 60, capacity: 10, supportSIP: false, eventType: 'conference',
     signAssist: {
       signers: ['dana'],
       avatar: true,
@@ -131,6 +131,8 @@ const { roomName } = created.data;
 await getSignAssistOnMediaSFU({ roomName, ...account });
 await stopSignAssistOnMediaSFU({ roomName, ...account });
 ```
+
+A room that people can also join by phone has at most 5 places. That is why examples for more people send `supportSIP: false`.
 
 `signers` are the user names whose signing is read. For BSL, use `signLanguage: 'bfi'` with `signers: []`: the avatar signs
 what is said.
@@ -329,7 +331,7 @@ export function Call({ roomName, userName }: { roomName: string; userName: strin
 ```
 
 To create the room instead, pass
-`{ action: "create", userName, duration: 60, capacity: 10, eventType: "conference" }`. A `userName` has 2 to 10 letters
+`{ action: "create", userName, duration: 60, capacity: 10, supportSIP: false, eventType: "conference" }`. A `userName` has 2 to 10 letters
 or digits and starts with a letter.
 
 ### Hide a button
@@ -784,6 +786,7 @@ function CustomApp() {
         noUIPreJoinOptions={{
           action: 'create',
           capacity: 10,
+          supportSIP: false,
           duration: 30,
           eventType: 'conference',
           userName: 'Host',
@@ -1170,7 +1173,7 @@ room was created with `supportTranslation: true`:
 
 ```tsx
 noUIPreJoinOptions={{
-  action: 'create', userName: 'Host', duration: 60, capacity: 10, eventType: 'conference',
+  action: 'create', userName: 'Host', duration: 60, capacity: 10, supportSIP: false, eventType: 'conference',
   supportTranslation: true,
 }}
 
@@ -1228,6 +1231,7 @@ function CustomUI() {
         noUIPreJoinOptions={{
           action: 'create',
           capacity: 10,
+          supportSIP: false,
           duration: 30,
           eventType: 'conference',
           userName: 'Host',
@@ -1699,6 +1703,7 @@ const created = await createRoomOnMediaSFU({
     userName: 'host01',
     duration: 60,
     capacity: 10,
+    supportSIP: false,
     signAssist: { signers: ['host01'], avatar: true, required: false }, // or simply: signAssist: true
   },
   apiUserName,
@@ -1736,7 +1741,7 @@ const langs = await getSignAssistLanguagesOnMediaSFU({ apiUserName, apiKey });
 const bsl = langs.success ? langs.data.find((l) => l.code === 'bfi') : undefined;
 const created = await createRoomOnMediaSFU({
   payload: {
-    action: 'create', duration: 60, capacity: 10, userName: 'hostUser',
+    action: 'create', duration: 60, capacity: 10, supportSIP: false, userName: 'hostUser',
     signAssist: bsl ? { avatar: true, signers: [], signLanguage: bsl.code } : true,
   },
   apiUserName,
@@ -1755,7 +1760,7 @@ does not change the sign language the avatar signs in, or the price. Leave it ou
 import { createRoomOnMediaSFU, updateSignAssistOutputLanguageOnMediaSFU } from 'mediasfu-reactjs';
 
 await createRoomOnMediaSFU({
-  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10, signAssist: { signers: ['host01'], outputLanguage: 'fr' } },
+  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10, supportSIP: false, signAssist: { signers: ['host01'], outputLanguage: 'fr' } },
   apiUserName,
   apiKey,
 });
@@ -1793,6 +1798,7 @@ const created = await createRoomOnMediaSFU({
     userName: 'host01',
     duration: 60,
     capacity: 10,
+    supportSIP: false,
     signAssist: { signers: ['host01'], avatar: true },
     extra: { someNewField: true }, // sent as is beside the typed fields
   },
@@ -1933,7 +1939,7 @@ Creating from your own code takes the same fields:
 
 ```ts
 await createRoomOnMediaSFU({
-  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10,
+  payload: { action: 'create', userName: 'host01', duration: 60, capacity: 10, supportSIP: false,
     signAssist: { signers: ['host01', 'guest7'], avatar: true, voice: true } },
   apiUserName, apiKey,
 });

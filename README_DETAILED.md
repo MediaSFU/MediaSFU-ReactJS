@@ -708,6 +708,7 @@ function App() {
           action: 'create',
           userName: 'Your Name',
           capacity: 50,
+          supportSIP: false,
           duration: 30,
           eventType: 'conference'
         }}
@@ -728,6 +729,8 @@ function App() {
   );
 }
 ```
+
+A room that people can also join by phone has at most 5 places. That is why examples for more people send `supportSIP: false`.
 
 **When to use:**
 - ✅ Need complete control over UI/UX
@@ -2142,7 +2145,7 @@ const App = () => {
     <div>
       <MediasfuGeneric 
         returnUI={false}
-        noUIPreJoinOptions={{ action: 'create', userName: 'Me', capacity: 10, duration: 30, eventType: 'conference' }}
+        noUIPreJoinOptions={{ action: 'create', userName: 'Me', capacity: 10, supportSIP: false, duration: 30, eventType: 'conference' }}
         updateSourceParameters={setMediasfuFunctions}
       />
       
@@ -2398,6 +2401,7 @@ export type PreJoinPageType = (options: PreJoinPageOptions) => React.JSX.Element
  *      noUIPreJoinOptions={{
  *      action: "create",
  *      capacity: 10,
+ *      supportSIP: false,
  *      duration: 15,
  *      eventType: "broadcast",
  *      userName: "Prince",
@@ -2940,6 +2944,7 @@ const App = () => {
   const noUIPreJoinOptions: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions = {
     action: 'create',
     capacity: 10,
+    supportSIP: false,
     duration: 15,
     eventType: 'broadcast',
     userName: 'Prince',
@@ -3170,6 +3175,7 @@ const App = () => {
   const noUIPreJoinOptions: CreateMediaSFURoomOptions | JoinMediaSFURoomOptions = {
     action: 'create',
     capacity: 10,
+    supportSIP: false,
     duration: 15,
     eventType: 'broadcast',
     userName: 'Prince',
@@ -3615,6 +3621,7 @@ const App = () => {
         noUIPreJoinOptions={{
           action: 'create',
           capacity: 10,
+          supportSIP: false,
           duration: 15,
           eventType: 'broadcast',
           userName: 'YourName'

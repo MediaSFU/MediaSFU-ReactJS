@@ -196,7 +196,7 @@ export const connectIps = async ({
 
     if (!consume_sockets || !remIP || !apiUserName || (!apiKey && !apiToken)) {
       console.log("Missing required parameters", {
-        consume_sockets,
+        consume_sockets: Array.isArray(consume_sockets) ? consume_sockets.length : "missing", // a socket keeps the token it was opened with
         remIP,
         apiUserName,
         apiToken: apiToken ? "set" : "missing", // the token itself opens the room, so it stays out of the console

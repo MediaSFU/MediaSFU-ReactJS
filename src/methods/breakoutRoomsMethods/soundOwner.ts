@@ -1,38 +1,59 @@
 import type { Participant } from "../../@types/types";
 
 type Live = Record<string, any>;
+type Voices = Record<string, Record<string, string>>;
 
 /** A translated voice has an id of its own and is kept under its speaker's name: it is never the speaker's own sound. */
-const isTranslatedVoice = (producerId: string, live: Live): boolean =>
-  !!live.activeTranslationProducerIds?.has?.(producerId) ||
-  Object.values((live.translationProducerMap || {}) as Record<string, Record<string, string>>).some((voices) => Object.values(voices || {}).includes(producerId)) ||
-  ((live.consumerTransports || []) as Live[]).some(
-    (one) => one.producerId === producerId && (one.consumer?.appData?.type === "translation" || one.consumer?.appData?.isTranslation)
-  );
+const isVoiceSound = (consumer: Live | undefined): boolean => consumer?.appData?.type === "translation" || !!consumer?.appData?.isTranslation;
+
+const voiceIds = (live: Live): Set<string> =>
+  new Set<string>([...(live.activeTranslationProducerIds || []), ...Object.values((live.translationProducerMap || {}) as Voices).flatMap((voices) => Object.values(voices || {}))]);
+
+export const isTranslatedVoice = (producerId: string, live: Live): boolean =>
+  voiceIds(live).has(producerId) || ((live.consumerTransports || []) as Live[]).some((one) => one.producerId === producerId && isVoiceSound(one.consumer));
 
 /** Names learned from an id that came after the sound; the page itself keeps a name only when it knew it at once. */
 const learned = new WeakMap<object, string>();
 
 /**
- * Whose microphone a received sound is. A muted person carries no sound id, and after a change of the microphone it can be
- * an old one, so the name kept with the sound counts as well. undefined: a translated voice, or nobody known (yet).
+ * Whose microphone each received sound is. A muted person carries no sound id, and after a change of the microphone it can
+ * be an old one, so the name kept with the sound counts as well. Left out: translated voices, and sounds of nobody known
+ * (yet). One walk through everything: in a big room this must not be asked person by person.
  */
-export const ownerOfSound = (producerId: string | null | undefined, live: Live, people: Participant[] = live.participants || []): Participant | undefined => {
-  if (!producerId) return undefined;
-  const sound = ((live.consumerTransports || []) as Live[]).find((one) => one.producerId === producerId)?.consumer;
-  const byId = people.find((person) => person.audioID === producerId);
-  if (byId && sound) learned.set(sound, byId.name);
-  if (byId || isTranslatedVoice(producerId, live)) return byId;
-  const name = (sound && learned.get(sound)) ?? ((live.audStreamNames || []) as { producerId?: string; name?: string }[]).find((one) => one.producerId === producerId && one.name)?.name;
-  return name ? people.find((person) => person.name === name) : undefined;
+export const ownersOfSounds = (live: Live, people: Participant[] = live.participants || []): Map<string, Participant> => {
+  const byId = new Map<string, Participant>(), byName = new Map<string, Participant>(), names = new Map<string, string>(), owners = new Map<string, Participant>();
+  people.forEach((person) => {
+    if (person.audioID && !byId.has(person.audioID)) byId.set(person.audioID, person);
+    if (person.name && !byName.has(person.name)) byName.set(person.name, person);
+  });
+  ((live.audStreamNames || []) as { producerId?: string; name?: string }[]).forEach((one) => {
+    if (one.producerId && one.name && !names.has(one.producerId)) names.set(one.producerId, one.name);
+  });
+  const voices = voiceIds(live);
+  ((live.consumerTransports || []) as Live[]).forEach(({ producerId, consumer }) => {
+    if (!producerId || !consumer || consumer.kind !== "audio" || consumer.closed) return;
+    const carrier = byId.get(producerId);
+    if (carrier) learned.set(consumer, carrier.name);
+    const owner = carrier ?? (voices.has(producerId) || isVoiceSound(consumer) ? undefined : byName.get(learned.get(consumer) ?? names.get(producerId) ?? ""));
+    if (owner) owners.set(producerId, owner);
+  });
+  return owners;
 };
 
-/** Every sound of a person's microphone this page knows: the one they carry, and those that are theirs by name. */
-export const soundIdsOf = (person: Participant, live: Live, people?: Participant[]): string[] => {
-  const kept = ((live.consumerTransports || []) as Live[])
-    .filter((one) => one.consumer?.kind === "audio" && !one.consumer.closed && ownerOfSound(one.producerId, live, people)?.name === person.name)
-    .map((one) => one.producerId as string);
-  return Array.from(new Set([person.audioID, ...kept].filter((id): id is string => !!id)));
+export const ownerOfSound = (producerId: string | null | undefined, live: Live, people?: Participant[]): Participant | undefined =>
+  producerId ? ownersOfSounds(live, people).get(producerId) ?? (people ?? live.participants ?? []).find((person: Participant) => person.audioID === producerId) : undefined;
+
+/**
+ * While groups run: this person belongs to those the listener hears now. Somebody who came into the main room after its
+ * list was made is in none of the groups: for a listener who is on a page of the main room they are there.
+ */
+export const isInShownGroup = (person: Participant, live: Live): boolean => {
+  const shown = (live.limitedBreakRoom || []) as { name?: string }[];
+  if (shown.some((one) => one.name === person.name)) return true;
+  const inGroups = new Set(((live.breakoutRooms || []) as { name?: string }[][]).flat().map((one) => one.name));
+  const host = ((live.participants || []) as Participant[]).find((one) => one.islevel === "2")?.name;
+  const onMainPage = (live.currentUserPage ?? 0) < (live.mainRoomsLength ?? 1) && !shown.some((one) => one.name !== host && inGroups.has(one.name));
+  return onMainPage && person.islevel !== "2" && !inGroups.has(person.name);
 };
 
 /** While groups run: this person is not in the group this listener is in now. Asked when a late answer of the server arrives. */
@@ -40,7 +61,5 @@ export const sitsElsewhere = (producerId: string | null | undefined, parameters:
   const live: Live = parameters.getUpdatedAllParams?.() ?? parameters;
   if (!live.breakOutRoomStarted || live.breakOutRoomEnded || !Array.isArray(live.limitedBreakRoom)) return false;
   const owner = ownerOfSound(producerId, live);
-  return !!owner && owner.islevel !== "2" && !live.limitedBreakRoom.some((person: { name?: string }) => person.name === owner.name);
+  return !!owner && owner.islevel !== "2" && !isInShownGroup(owner, live);
 };
-
-export { isTranslatedVoice };

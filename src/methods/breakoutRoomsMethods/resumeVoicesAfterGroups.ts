@@ -1,6 +1,6 @@
 import { Participant, Transport } from "../../@types/types";
-import { isSpeakerInMyBreakoutRoom, setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
-import { isTranslatedVoice, ownerOfSound, soundIdsOf } from "./soundOwner";
+import { hasTranslatedVoice, isSpeakerInMyBreakoutRoom, setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
+import { isInShownGroup, isTranslatedVoice, ownerOfSound, ownersOfSounds } from "./soundOwner";
 import { getLocallyPausedProducerIds } from "../utils/headless/sessionExtras";
 
 type Live = Record<string, any>;
@@ -44,15 +44,32 @@ export const translatedVoiceOf = (person: Participant, originalId: string, live:
 const everybody = (live: Live, name?: string): Map<string, string | undefined> => {
   const silenced = new Set(getLocallyPausedProducerIds());
   const all = new Map<string, string | undefined>();
-  ((live.participants || []) as Participant[]).filter((person) => !person.isBanned && (!name || person.name === name)).forEach((person) => {
-    [...soundIdsOf(person, live), person.ScreenAudioID].forEach((id) => {
-      if (id && soundOf(live, id) && !silenced.has(id)) all.set(id, translatedVoiceOf(person, id, live));
-    });
+  const add = (person: Participant, id: string) => {
+    if (!person.isBanned && (!name || person.name === name) && !silenced.has(id)) all.set(id, translatedVoiceOf(person, id, live));
+  };
+  ownersOfSounds(live).forEach(add);
+  ((live.participants || []) as Participant[]).forEach((person) => {
+    if (person.ScreenAudioID && soundOf(live, person.ScreenAudioID)) add(person, person.ScreenAudioID);
   });
   return all;
 };
 
+/** The same for one sound: null when it is not to be heard. Asked at every answer of the server. */
+const voiceFor = (id: string, live: Live, name?: string): string | null | undefined => {
+  const person = ownerOfSound(id, live) ?? ((live.participants || []) as Participant[]).find((one) => one.ScreenAudioID === id);
+  if (!person || person.isBanned || (name && person.name !== name) || getLocallyPausedProducerIds().includes(id)) return null;
+  return translatedVoiceOf(person, id, live);
+};
+
 const groupsRun = (live: Live) => !!live.breakOutRoomStarted && !live.breakOutRoomEnded;
+
+const isInMyGroup = (name: string, live: Live): boolean => {
+  const person = ((live.participants || []) as Participant[]).find((one) => one.name === name);
+  return isSpeakerInMyBreakoutRoom(name, live as any) || (!!person && isInShownGroup(person, live));
+};
+
+/** New sounds that were turned off here because their owner wasn't known or sits in another group. */
+const heldByGroups = new WeakSet<object>();
 
 const turnOff = (transport?: Transport) => {
   if (!transport || transport.consumer.paused) return;
@@ -98,15 +115,14 @@ export const resumeVoicesAfterGroups = (
   unanswered: Set<string> = new Set(), // translated voices the server was asked for, kept over all looks
   name?: string // only this person, who has just unmuted; while groups run, only somebody of the listener's own group
 ): void => {
-  const mayHear = (now: Live) => !groupsRun(now) || (!!name && isSpeakerInMyBreakoutRoom(name, now as any));
+  const mayHear = (now: Live) => !groupsRun(now) || (!!name && isInMyGroup(name, now));
   const live = parameters.getUpdatedAllParams();
   if (!name && !mayHear(live)) return; // the next groups have started
 
   // Asked again at the server's answer. null: this person is not to be heard any more.
   const voiceNow = (id: string) => {
     const now = parameters.getUpdatedAllParams();
-    const all = everybody(now, name);
-    return !mayHear(now) || !all.has(id) ? null : all.get(id);
+    return mayHear(now) ? voiceFor(id, now, name) : null;
   };
   if (mayHear(live)) everybody(live, name).forEach((voiceId, id) => {
     if (!voiceId) {
@@ -165,18 +181,23 @@ export const resumeVoiceAfterUnmute = (name: string, parameters: Source): void =
  * or somebody who has just joined. While groups run it is on only for the group of its owner, and off as long as the
  * owner is not known: the participants often come a moment after the sound.
  */
-export const settleNewSound = (producerId: string, parameters: Source, looks: number[] = [0, 150, 250, 500, 1000, 1500]): void => {
+export const settleNewSound = (producerId: string, parameters: Source, looks: number[] = [0, 150, 250, 500, 1000, 1500, 3000, 6000]): void => {
   try {
     const live = parameters.getUpdatedAllParams();
     const isScreen = ((live.participants || []) as Participant[]).some((person) => person.ScreenAudioID === producerId);
     if (isScreen || isTranslatedVoice(producerId, live)) return;
     const owner = ownerOfSound(producerId, live); // also remembers the name, for groups that begin later
-    if (!live.breakOutRoomStarted && !live.breakOutRoomEnded) {
-      // No groups: nothing to do.
-    } else if (groupsRun(live) && !(owner && isSpeakerInMyBreakoutRoom(owner.name, live as any))) turnOff(soundOf(live, producerId));
-    else if (owner) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
-    else if (!getLocallyPausedProducerIds().includes(producerId)) {
-      turnOn(soundOf(live, producerId), () => !groupsRun(parameters.getUpdatedAllParams()));
+    const sound = soundOf(live, producerId);
+    // Its translated voice is on the way: the original has been paused for it just now, and stays so.
+    const waitsForVoice = !!hasTranslatedVoice(producerId, live.translationProducerMap, live.activeTranslationProducerIds) && !(owner && translatedVoiceOf(owner, producerId, live));
+    if (sound && groupsRun(live)) {
+      if (!owner || !isInMyGroup(owner.name, live)) {
+        heldByGroups.add(sound.consumer);
+        turnOff(sound);
+      } else if (!waitsForVoice) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
+    } else if (sound && live.breakOutRoomEnded && heldByGroups.has(sound.consumer) && !waitsForVoice) {
+      if (owner) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
+      else if (!getLocallyPausedProducerIds().includes(producerId)) turnOn(sound, () => !groupsRun(parameters.getUpdatedAllParams()));
     }
     if (looks.length > 1) setTimeout(() => settleNewSound(producerId, parameters, looks.slice(1)), looks[1]);
   } catch {

@@ -1,7 +1,7 @@
 import { Participant, Stream, ProcessConsumerTransportsAudioType, ProcessConsumerTransportsAudioParameters, Transport, BreakoutParticipant, EventType } from '../@types/types';
 import { translatedVoiceOf } from '../methods/breakoutRoomsMethods/resumeVoicesAfterGroups';
 import { setOriginalAudioElementSilenced } from './translationConsumerSwitch';
-import { ownerOfSound } from '../methods/breakoutRoomsMethods/soundOwner';
+import { ownersOfSounds } from '../methods/breakoutRoomsMethods/soundOwner';
 
 export interface ResumePauseAudioStreamsParameters extends ProcessConsumerTransportsAudioParameters {
   breakoutRooms: BreakoutParticipant[][];
@@ -85,7 +85,9 @@ export const resumePauseAudioStreams = async ({
   if (inBreakRoom && breakRoom !== -1) {
     room = breakoutRooms[breakRoom];
   } else {
-    room = ref_participants
+    // Whoever came in since the page was laid out is in the main room as well.
+    const listed = new Set(ref_participants.map((participant) => participant.name));
+    room = [...ref_participants, ...participants.filter((participant) => !listed.has(participant.name))]
     .filter((participant) =>
       !breakoutRooms
         .flat()
@@ -130,31 +132,22 @@ export const resumePauseAudioStreams = async ({
       }
     }
 
-    for (let participant of room) {
-      let streams = allAudioStreams.filter((stream) => {
-        if (
-          (Object.prototype.hasOwnProperty.call(stream, "producerId") && stream.producerId) ||
-          (Object.prototype.hasOwnProperty.call(stream, "audioID") && stream.audioID)
-        ) {
-          let producerId = stream.producerId || stream.audioID;
-          // Muted people carry no sound id: they are found by the name kept with their sound.
-          const matchingParticipant = ownerOfSound(producerId, parameters, [...participants, ...ref_participants] as any); // ref_participants is renewed only when the page is laid out
-          return (
-            matchingParticipant && matchingParticipant.name == participant.name
-          );
-        }
-        // Return false if the stream doesn't meet the criteria
-        return false;
-      });
-
-      currentStreams.push(...streams);
-    }
+    // Muted people carry no sound id: they are found by the name kept with their sound. ref_participants is renewed only
+    // when the page is laid out, so participants come first.
+    const people = [...participants, ...ref_participants] as any[];
+    const owners = ownersOfSounds(parameters, people);
+    const ownerName = (stream: Stream | Participant) => {
+      const id = stream.producerId || (stream as { audioID?: string | null }).audioID;
+      return id ? (owners.get(id) ?? people.find((obj) => obj.audioID === id))?.name : undefined;
+    };
+    const inRoom = new Set(room.map((participant) => participant.name));
+    currentStreams.push(...allAudioStreams.filter((stream) => inRoom.has(ownerName(stream) ?? "")));
 
     // If webinar, add the host audio stream if it is not in the currentStreams
     if (islevel !== "2" && (eventType === "webinar" || addHostAudio)) {
       const host = participants.find((obj) => obj.islevel === "2");
       const hostStream = allAudioStreams.find(
-        (obj) => !!obj.producerId && !!host && ownerOfSound(obj.producerId, parameters, participants as any)?.name === host.name
+        (obj) => !!obj.producerId && !!host && ownerName(obj) === host.name
       );
       if (hostStream && !currentStreams.includes(hostStream)) {
         currentStreams.push(hostStream);
@@ -170,7 +163,7 @@ export const resumePauseAudioStreams = async ({
     // well, and one that ended while its speaker sat elsewhere left it muted: the player goes on and off with its connection.
     const heard = currentStreams.map((stream): Stream | Participant => {
       const id = stream.producerId || stream.audioID;
-      const speaker = ownerOfSound(id, parameters, [...participants, ...ref_participants]);
+      const speaker = id ? owners.get(id) ?? people.find((one) => one.audioID === id) : undefined;
       if (!id || !speaker) return stream;
       const state = Array.from<any>(parameters.speakerTranslationStates?.values?.() ?? [])
         .find((one) => one?.speakerId === speaker.id || one?.speakerName === speaker.name);

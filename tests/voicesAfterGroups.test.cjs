@@ -116,6 +116,10 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
         p.allAudioStreams = [...p.allAudioStreams, { producerId: id }];
         const known = p.participants.find((one) => one.audioID === id)?.name;
         if (known && NAMES) p.audStreamNames = [...p.audStreamNames, { producerId: id, name: known }];
+        if (known && !p.shared && !p.shareScreenStarted) { // as the page: it draws the page anew when it knows the owner
+          Object.assign(p.consumerTransports.find((one) => one.producerId === id), { name, server: made.server });
+          await p.onScreenChanges();
+        }
       };
       const emit = (event, data, ack) => (event === 'consume' ? ack({ params: { id: made.serverConsumerTransportId, producerId: id, kind: 'audio', rtpParameters: {}, serverConsumerId: made.serverConsumerTransportId } }) : made.socket_.emit(event, data, ack));
       await connectRecvTransport({ consumerTransport: { consume: async () => made.consumer }, remoteProducerId: id, serverConsumerTransportId: 'x', nsock: { emit }, parameters: { ...p, device: {}, consumerResume, getUpdatedAllParams: () => ({ ...p, device: {}, consumerResume }) } });
@@ -599,6 +603,40 @@ const cases = {
     await r.end();
     assert.equal(r.hears(), 'ama-own ben-own esi-two kofi-own me-own');
   },
+  'somebody comes into the main room while groups run: heard there, also by the host, and by nobody in a group': async () => {
+    for (const [me, wanted] of [['host', 'esi-own zoe-own'], ['esi', 'host-own zoe-own'], ['me', 'ama-own ben-own']]) {
+      for (const late of [0, 100]) for (const shared of [false, true]) {
+        const r = room({ me, over: { shareScreenStarted: shared } });
+        await r.start([['me', 'ama', 'ben'], ['kofi']]);
+        r.joins('zoe');
+        await r.newSound('zoe', 'zoe-own', late);
+        await wait(500);
+        assert.equal(r.hears(), wanted, `${me}, participants ${late} ms later, screen shared: ${shared}`);
+        if (me !== 'me') { await r.turnTo(0); await r.turnTo(-1); assert.equal(r.hears(), wanted, `${me}, after turning a page`); }
+        r.mute('zoe');
+        await r.end();
+        await wait(1300);
+        await r.unmute('zoe');
+        assert.equal(r.hears(), ['me', 'ama', 'ben', 'kofi', 'esi', 'host', 'zoe'].filter((one) => one !== me).map((one) => `${one}-own`).sort().join(' '));
+      }
+    }
+  },
+  'after the end a new original of a translated speaker, its owner known later: never both voices': async () => {
+    const r = room(french('kofi'));
+    holdOriginal(r, 'kofi');
+    await r.start(groups);
+    await r.end();
+    await wait(1300);
+    const voice = r.transports.find((one) => one.producerId === 'kofi-fr'); voice.name = 'the voice';
+    r.p.translationProducerMap = { 'kofi-two': { fr: 'kofi-fr' } };
+    let both = false;
+    const look = setInterval(() => { both ||= r.hears().includes('kofi-two') && !voice.consumer.paused; }, 10);
+    await r.newSound('kofi', 'kofi-two', 400);
+    await wait(1500);
+    clearInterval(look);
+    assert.equal(both, false);
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-fr');
+  },
   'a sound whose owner nobody knows stays off while groups run': async () => {
     const r = room();
     await r.start(groups);
@@ -709,6 +747,21 @@ const cases = {
     const heard = r.hears();
     await setParticipantPlayback({ parameters: r.p, name: 'kofi', kind: 'audio', paused: false });
     assert.equal(heard, 'ama-own ben-own esi-own host-own');
+  },
+  'silenced: 200 people, some translated: the page never stands still for long': async () => {
+    const names = ['me', ...Array.from({ length: 199 }, (_, i) => `p${i}`)], many = names.slice(1, 41);
+    const setup = { voices: {}, over: { translationProducerMap: {}, activeTranslationProducerIds: new Set(), speakerTranslationStates: new Map() } };
+    many.forEach((name) => { const one = french(name); Object.assign(setup.voices, one.voices); Object.assign(setup.over.translationProducerMap, one.over.translationProducerMap); setup.over.activeTranslationProducerIds.add(`${name}-fr`); one.over.speakerTranslationStates.forEach((state, key) => setup.over.speakerTranslationStates.set(key, state)); });
+    const r = room({ names, ...setup });
+    many.forEach((name) => holdOriginal(r, name));
+    let worst = 0, last = performance.now();
+    const beat = setInterval(() => { const now = performance.now(); worst = Math.max(worst, now - last); last = now; }, 1);
+    await r.start(Array.from({ length: 40 }, (_, i) => names.slice(i * 5, i * 5 + 5)));
+    await r.end();
+    await wait(1300);
+    clearInterval(beat);
+    assert.equal(r.hears().split(' ').length, 200);
+    assert.ok(worst < 400, `stood still for ${Math.round(worst)} ms`);
   },
   'a new round starts right after the end: my new group only': async () => {
     const r = room();

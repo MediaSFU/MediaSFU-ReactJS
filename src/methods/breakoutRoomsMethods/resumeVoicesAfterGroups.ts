@@ -1,5 +1,6 @@
 import { Participant, Transport } from "../../@types/types";
 import { isSpeakerInMyBreakoutRoom, setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
+import { isTranslatedVoice, ownerOfSound, soundIdsOf } from "./soundOwner";
 import { getLocallyPausedProducerIds } from "../utils/headless/sessionExtras";
 
 type Live = Record<string, any>;
@@ -44,8 +45,8 @@ const everybody = (live: Live, name?: string): Map<string, string | undefined> =
   const silenced = new Set(getLocallyPausedProducerIds());
   const all = new Map<string, string | undefined>();
   ((live.participants || []) as Participant[]).filter((person) => !person.isBanned && (!name || person.name === name)).forEach((person) => {
-    [person.audioID, person.ScreenAudioID].forEach((id) => {
-      if (id && !silenced.has(id)) all.set(id, translatedVoiceOf(person, id, live));
+    [...soundIdsOf(person, live), person.ScreenAudioID].forEach((id) => {
+      if (id && soundOf(live, id) && !silenced.has(id)) all.set(id, translatedVoiceOf(person, id, live));
     });
   });
   return all;
@@ -88,7 +89,8 @@ const playOriginal = (id: string) => (on: boolean) => {
  * With a translated voice, that one comes back and its original goes off once it is on; if the server refuses, or hasn't
  * answered after two seconds, the original stays or comes back. A translation mutes the original's player too, and one
  * that ended during the groups left it muted, so the player goes on and off with its connection. Left alone: people who are gone, removed or silenced by this listener. Where the
- * host was does not matter any more. Somebody muted has no sound id until they unmute: see `resumeVoiceAfterUnmute`.
+ * host was does not matter any more. Somebody muted is turned on as
+ * well, when this page knows which sound is theirs; else as soon as they unmute: see `resumeVoiceAfterUnmute`.
  */
 export const resumeVoicesAfterGroups = (
   parameters: Source,
@@ -144,14 +146,39 @@ export const resumeVoicesAfterGroups = (
 };
 
 /**
- * Somebody unmutes in a room that has or had separate groups. A muted person has no sound id, so the groups' beginning
- * paused them even for their own group, and the end could not bring them back. The id may come a moment after the
- * message: it is looked for again. A room without groups is left alone.
+ * Somebody unmutes in a room that has or had separate groups. A muted person has no sound id, and whoever joined while
+ * they were muted does not know which sound is theirs: it is off until now. The id may come a moment after the message:
+ * it is looked for again. While groups run only somebody of the listener's own group is turned on. A room without
+ * groups is left alone.
  */
 export const resumeVoiceAfterUnmute = (name: string, parameters: Source): void => {
   try {
     const live = parameters.getUpdatedAllParams();
     if (name && (live.breakOutRoomStarted || live.breakOutRoomEnded)) resumeVoicesAfterGroups(parameters, [150, 1000, 2000], new Set(), name);
+  } catch {
+    // The room is gone.
+  }
+};
+
+/**
+ * A new sound arrives in a room that has or had separate groups: a microphone turned on for the first time or changed,
+ * or somebody who has just joined. While groups run it is on only for the group of its owner, and off as long as the
+ * owner is not known: the participants often come a moment after the sound.
+ */
+export const settleNewSound = (producerId: string, parameters: Source, looks: number[] = [0, 150, 250, 500, 1000, 1500]): void => {
+  try {
+    const live = parameters.getUpdatedAllParams();
+    const isScreen = ((live.participants || []) as Participant[]).some((person) => person.ScreenAudioID === producerId);
+    if (isScreen || isTranslatedVoice(producerId, live)) return;
+    const owner = ownerOfSound(producerId, live); // also remembers the name, for groups that begin later
+    if (!live.breakOutRoomStarted && !live.breakOutRoomEnded) {
+      // No groups: nothing to do.
+    } else if (groupsRun(live) && !(owner && isSpeakerInMyBreakoutRoom(owner.name, live as any))) turnOff(soundOf(live, producerId));
+    else if (owner) resumeVoicesAfterGroups(parameters, [], new Set(), owner.name);
+    else if (!getLocallyPausedProducerIds().includes(producerId)) {
+      turnOn(soundOf(live, producerId), () => !groupsRun(parameters.getUpdatedAllParams()));
+    }
+    if (looks.length > 1) setTimeout(() => settleNewSound(producerId, parameters, looks.slice(1)), looks[1]);
   } catch {
     // The room is gone.
   }

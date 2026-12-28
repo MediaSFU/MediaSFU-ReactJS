@@ -1,4 +1,5 @@
 import { Stream, Transport, Participant, SleepType } from "../@types/types";
+import { sitsElsewhere } from "../methods/breakoutRoomsMethods/soundOwner";
 
 export interface ProcessConsumerTransportsAudioParameters {
 
@@ -108,7 +109,10 @@ export const processConsumerTransportsAudio = async ({
         "consumer-resume",
         { serverConsumerId: transport.serverConsumerTransportId },
         async ({ resumed }: { resumed: boolean }) => {
-          if (resumed) {
+          if (!resumed) return;
+          if (sitsElsewhere(transport.producerId, parameters)) {
+            transport.socket_.emit("consumer-pause", { serverConsumerId: transport.serverConsumerTransportId }, () => {});
+          } else {
             transport.consumer.resume();
           }
         }

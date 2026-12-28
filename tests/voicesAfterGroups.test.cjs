@@ -31,6 +31,7 @@ function load(relative) {
 }
 const { breakoutRoomUpdated } = load('src/methods/breakoutRoomsMethods/breakoutRoomUpdated.ts');
 const { producerMediaResumed } = load('src/producers/socketReceiveMethods/producerMediaResumed.ts');
+const { connectRecvTransport } = load('src/consumers/connectRecvTransport.ts');
 const { dispStreams } = load('src/consumers/dispStreams.ts');
 const { resumePauseStreams } = load('src/consumers/resumePauseStreams.ts');
 const { resumePauseAudioStreams } = load('src/consumers/resumePauseAudioStreams.ts');
@@ -38,11 +39,14 @@ const { processConsumerTransports } = load('src/consumers/processConsumerTranspo
 const { processConsumerTransportsAudio } = load('src/consumers/processConsumerTransportsAudio.ts');
 const { pauseOriginalProducer, resumeOriginalProducer } = load('src/consumers/translationConsumerSwitch.ts');
 const { setParticipantPlayback } = load('src/methods/utils/headless/sessionExtras.ts');
+// The page keeps a sound's name when it knew its owner at once. NAMES=0: it never did (joined while they were muted).
+const NAMES = process.env.NAMES !== '0';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // One room as this listener's page holds it. voices: extra sounds { id: speaker } (translated voices, screen sound).
 function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices = {}, over = {} } = {}) {
   const people = [...names, 'host'].map((name) => ({ id: `id-${name}`, name, audioID: `${name}-own`, videoID: '', muted: false, isBanned: false, islevel: name === 'host' ? '2' : '1' }));
+  let cameras = 0;
   const muted = new Set(); // the server sends nothing of a muted person
   const refused = new Set(); // the server says no
   const slow = new Map(); // the server answers after so many ms; Infinity = never
@@ -66,7 +70,7 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
   const nothing = async () => {};
   const p = {
     member: me, islevel: me === 'host' ? '2' : '1', eventType: 'conference', hostLabel: 'host', mainScreenFilled: true, participants: people, ref_participants: people, participantsAll: people,
-    consumerTransports, allAudioStreams: people.map((one) => ({ producerId: one.audioID, name: one.name })), audStreamNames: [], streamNames: [],
+    consumerTransports, allVideoStreams: [], allAudioStreams: people.map((one) => ({ producerId: one.audioID, name: one.name })), audStreamNames: NAMES ? people.map((one) => ({ producerId: one.audioID, name: one.name })) : [], streamNames: [],
     breakOutRoomStarted: false, breakOutRoomEnded: false, breakoutRooms: [], limitedBreakRoom: [], hostNewRoom: -1, mainRoomsLength: 1, currentUserPage: 0,
     paginatedStreams: [[]], newLimitedStreams: [], remoteScreenStream: [], doPaginate: true, prevDoPaginate: false, shared: false, shareScreenStarted: false, shareEnded: false, screenId: '',
     recordingDisplayType: 'media', meetingDisplayType: 'all', prevMeetingDisplayType: 'all', activeNames: [], dispActiveNames: [], p_dispActiveNames: [], oldAllStreams: [], chatRefStreams: [],
@@ -78,7 +82,14 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
   for (const key of Object.keys(p)) p[`update${key[0].toUpperCase()}${key.slice(1)}`] ??= (value) => { p[key] = value; };
   p.updateUpdateMainWindow = () => {}; p.updateLStreams = () => {}; p.updateNForReadjustRecord = () => {}; p.updateShowMiniView = () => {}; p.updateMainWindow = false;
   p.getUpdatedAllParams = () => ({ ...p });
-  p.onScreenChanges = async () => dispStreams({ lStreams: [], ind: 0, parameters: p });
+  p.onScreenChanges = async () => { // as the page does it: the page this person is on is drawn again
+    const breakRoom = p.breakOutRoomStarted && !p.breakOutRoomEnded ? p.currentUserPage - p.mainRoomsLength : -1;
+    // Its pictures: those of the group that is shown, or of everybody.
+    const inGroups = p.breakoutRooms.flat().map((one) => one.name), shown = breakRoom >= 0 ? p.breakoutRooms[breakRoom].map((one) => one.name) : null;
+    const lStreams = p.allVideoStreams.filter((one) => (shown ? shown.includes(one.name) : !p.breakOutRoomStarted || p.breakOutRoomEnded || !inGroups.includes(one.name)));
+    if (breakRoom >= 0) p.paginatedStreams[p.currentUserPage] = lStreams;
+    return dispStreams({ lStreams, ind: breakRoom < 0 ? 0 : p.currentUserPage, breakRoom: Math.max(breakRoom, -1), inBreakRoom: breakRoom >= 0, parameters: p });
+  };
   const tell = async (data) => { await breakoutRoomUpdated({ data, parameters: { ...p } }); await wait(5); };
   return {
     p, muted, refused, slow, transports: consumerTransports,
@@ -92,8 +103,44 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
       if (idAfter) { await wait(idAfter); id(); }
       await wait(5);
     },
+    // Their microphone was closed or they are new: the sound comes first, the participants `idAfter` ms later.
+    newSound: async (name, id, idAfter = 0) => {
+      p.consumerTransports.filter((one) => one.name === name && one.consumer.kind === 'audio').forEach((one) => { one.consumer.closed = true; });
+      muted.delete(name);
+      const carry = () => { p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: id } : one)); };
+      if (!idAfter) carry();
+      const made = sound(id, name);
+      const consumerResume = async () => {
+        p.allAudioStreams = [...p.allAudioStreams, { producerId: id }];
+        const known = p.participants.find((one) => one.audioID === id)?.name;
+        if (known && NAMES) p.audStreamNames = [...p.audStreamNames, { producerId: id, name: known }];
+      };
+      const emit = (event, data, ack) => (event === 'consume' ? ack({ params: { id: made.serverConsumerTransportId, producerId: id, kind: 'audio', rtpParameters: {}, serverConsumerId: made.serverConsumerTransportId } }) : made.socket_.emit(event, data, ack));
+      await connectRecvTransport({ consumerTransport: { consume: async () => made.consumer }, remoteProducerId: id, serverConsumerTransportId: 'x', nsock: { emit }, parameters: { ...p, device: {}, consumerResume, getUpdatedAllParams: () => ({ ...p, device: {}, consumerResume }) } });
+      await wait(5);
+      Object.assign(p.consumerTransports.find((one) => one.producerId === id), { name, server: made.server });
+      if (idAfter) { await wait(idAfter); carry(); }
+    },
+    // A camera turned off closes its picture; turned on again it is a new one.
+    camera: async (name, on) => {
+      p.consumerTransports.filter((one) => one.name === name && one.consumer.kind === 'video').forEach((one) => { one.consumer.closed = true; });
+      p.consumerTransports = p.consumerTransports.filter((one) => one.consumer.kind !== 'video' || !one.consumer.closed);
+      const id = on ? `${name}-video-${(cameras += 1)}` : '';
+      p.allVideoStreams = p.allVideoStreams.filter((one) => one.name !== name);
+      p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, videoID: id } : one));
+      if (!on) return;
+      const made = sound(id, name); made.consumer.kind = 'video';
+      const consumerResume = async () => { p.allVideoStreams = [...p.allVideoStreams, { producerId: id, name }]; };
+      const emit = (event, data, ack) => (event === 'consume' ? ack({ params: { id: made.serverConsumerTransportId, producerId: id, kind: 'video', rtpParameters: {}, serverConsumerId: made.serverConsumerTransportId } }) : made.socket_.emit(event, data, ack));
+      await connectRecvTransport({ consumerTransport: { consume: async () => made.consumer }, remoteProducerId: id, serverConsumerTransportId: 'x', nsock: { emit }, parameters: { ...p, device: {}, consumerResume, getUpdatedAllParams: () => ({ ...p, device: {}, consumerResume }) } });
+      await wait(5);
+      Object.assign(p.consumerTransports.find((one) => one.producerId === id), { name, server: made.server });
+      await p.onScreenChanges(); // a new picture draws the page again
+    },
+    sees: () => p.consumerTransports.filter((one) => one.consumer.kind === 'video' && !one.consumer.paused && !one.consumer.closed && !one.server.paused).map((one) => one.name).sort().join(' '),
+    joins: (name) => { p.participants = p.ref_participants = [...p.participants, { id: `id-${name}`, name, audioID: '', videoID: '', muted: true, isBanned: false, islevel: '1' }]; },
     end: () => tell({ status: 'ended', breakoutRooms: [] }),
-    hears: () => p.consumerTransports.filter((one) => !one.consumer.paused && !one.consumer.closed && one.consumer.track.enabled && !one.server.paused && !muted.has(one.name) && !players.some((player) => player.dataset.producerId === one.producerId && (player.muted || player.paused))).map((one) => one.producerId).sort().join(' '),
+    hears: () => p.consumerTransports.filter((one) => one.consumer.kind === 'audio' && !one.consumer.paused && !one.consumer.closed && one.consumer.track.enabled && !one.server.paused && !muted.has(one.name) && !players.some((player) => player.dataset.producerId === one.producerId && (player.muted || player.paused))).map((one) => one.producerId).sort().join(' '),
   };
 }
 const groups = [['me', 'ama', 'ben'], ['kofi', 'esi']];
@@ -332,12 +379,12 @@ const cases = {
     await r.unmute('kofi');
     assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-fr');
   },
-  'muted at the end, removed before the message: stays silent': async () => {
+  'muted and removed before the end: stays silent': async () => {
     const r = room();
     await r.start(groups);
     r.mute('kofi');
-    await r.end();
     r.p.participants.find((one) => one.name === 'kofi').isBanned = true;
+    await r.end();
     await r.unmute('kofi');
     assert.equal(r.hears(), 'ama-own ben-own esi-own host-own');
   },
@@ -401,6 +448,166 @@ const cases = {
     await r.unmute('kofi');
     await wait(300);
     assert.equal(r.hears(), 'ama-own ben-own esi-own host-own');
+  },
+  'whoever was muted, wherever they sit and whoever listens: heard exactly as if they had never been muted': async () => {
+    const plan = [['me', 'ama', 'ben'], ['kofi']]; // esi and the host are in the main room
+    const names = ['me', 'ama', 'ben', 'kofi', 'esi', 'host'];
+    const listeners = ['me', 'kofi', 'esi', 'host'];
+    const play = async (me, who, muteAt, unmuteAt) => {
+      const r = room({ me });
+      const others = who.filter((name) => name !== me);
+      const step = async (at) => { if (at === muteAt) others.forEach(r.mute); if (at === unmuteAt) for (const name of others) await r.unmute(name); };
+      await step('before');
+      await r.start(plan);
+      await wait(120);
+      const quiet = r.hears();
+      await step('inside');
+      await wait(10);
+      const inside = r.hears();
+      await r.end();
+      await wait(1300);
+      await step('after');
+      return { quiet, inside, after: r.hears() };
+    };
+    const jobs = [];
+    for (const me of listeners) for (const who of [['ama'], ['kofi'], ['esi'], ['host'], names]) {
+      jobs.push((async () => {
+        const never = await play(me, who);
+        const open = await play(me, who, 'before', 'inside');
+        const later = await play(me, who, 'before', 'after');
+        const say = `${who.join(' and ')} for ${me}`;
+        assert.equal(open.inside, never.inside, `unmuted inside: ${say}`);
+        assert.equal(open.after, never.after, `unmuted inside, after the end: ${say}`);
+        assert.equal(later.after, never.after, `unmuted after the end: ${say}`);
+        assert.equal(never.after, names.filter((name) => name !== me).map((name) => `${name}-own`).sort().join(' '));
+      })());
+    }
+    await Promise.all(jobs);
+  },
+  'muted between our question and the answer of the server: heard after unmuting': async () => {
+    const r = room();
+    await r.start(groups);
+    r.slow.set('kofi-own', 60);
+    const end = r.end();
+    await wait(30); r.mute('kofi');
+    await end; await wait(1300);
+    await r.unmute('kofi'); await wait(80);
+    assert.equal(r.hears(), all);
+  },
+  'muted and moved out of my group: silent after unmuting; moved into it: heard': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('ama'); r.mute('kofi');
+    await r.start([['ama', 'esi'], ['me', 'ben', 'kofi']]);
+    await r.unmute('ama'); await r.unmute('kofi');
+    await wait(1300);
+    assert.equal(r.hears(), 'ben-own kofi-own');
+    await r.end();
+    assert.equal(r.hears(), all);
+  },
+  'the microphone changed while groups run: the own group hears the new one, the others only after the end': async () => {
+    for (const late of [0, 300]) {
+      const r = room();
+      await r.start(groups);
+      await r.newSound('ama', 'ama-two', late); await r.newSound('kofi', 'kofi-two', late);
+      assert.ok(!r.hears().includes('kofi-two'), 'never in another group');
+      await wait(1300);
+      assert.equal(r.hears(), 'ama-two ben-own');
+      await r.end();
+      assert.equal(r.hears(), 'ama-two ben-own esi-own host-own kofi-two');
+    }
+  },
+  'the microphone changed, then muted at the end; the server names the old sound at the unmute': async () => {
+    const r = room();
+    await r.start(groups);
+    await r.newSound('kofi', 'kofi-two', 100);
+    await wait(200);
+    r.mute('kofi');
+    await r.end();
+    await wait(1300);
+    await r.unmute('kofi'); // carries kofi-own again, which is closed
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-two');
+  },
+  'the microphone changed while muted, unmuted after the end': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi');
+    await r.end();
+    await r.newSound('kofi', 'kofi-two', 50);
+    await wait(200);
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-two');
+  },
+  'somebody comes in while groups run and turns the microphone on: only the own group, then everybody': async () => {
+    for (const [mine, other] of [['zoe', 'yan'], ['yan', 'zoe']]) {
+      const r = room();
+      await r.start(groups);
+      r.joins('zoe'); r.joins('yan');
+      await r.start([['me', 'ama', 'ben', mine], ['kofi', 'esi', other]]);
+      await r.newSound('zoe', 'zoe-own', 200); await r.newSound('yan', 'yan-own');
+      await wait(300);
+      assert.equal(r.hears(), ['ama-own', 'ben-own', `${mine}-own`].sort().join(' '));
+      r.mute('zoe'); r.mute('yan');
+      await r.end();
+      await wait(1300);
+      await r.unmute('zoe'); await r.unmute('yan');
+      assert.equal(r.hears(), `${all} yan-own zoe-own`);
+    }
+  },
+  'cameras: turned off before, during or at the end of the groups and on again: seen like everybody else': async () => {
+    const names = ['ama', 'ben', 'kofi', 'esi', 'host'];
+    for (const [off, on] of [['before', 'inside'], ['before', 'after'], ['inside', 'inside'], ['inside', 'after'], ['never', 'never']]) {
+      const r = room();
+      for (const name of names) await r.camera(name, true);
+      const step = async (at) => { for (const name of ['ama', 'kofi', 'host']) { if (off === at) await r.camera(name, false); if (on === at) await r.camera(name, true); } };
+      await step('before');
+      await r.start(groups);
+      await wait(120);
+      await step('inside');
+      await r.end();
+      await step('after');
+      await wait(1300);
+      assert.equal(r.sees(), [...names].sort().join(' '), `camera off ${off}, on ${on}`);
+      assert.equal(r.hears(), all);
+    }
+  },
+  'a sound whose owner nobody knows stays off while groups run': async () => {
+    const r = room();
+    await r.start(groups);
+    await r.newSound('ghost', 'ghost-own');
+    await wait(1300);
+    assert.equal(r.hears(), 'ama-own ben-own');
+  },
+  'a new sound in a room without groups stays on': async () => {
+    const r = room();
+    await r.newSound('kofi', 'kofi-two', 100);
+    await wait(300);
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-two');
+  },
+  'muted and translated, unmuted after the end or inside my group: exactly one voice': async () => {
+    const r = room(french('kofi'));
+    holdOriginal(r, 'kofi');
+    r.mute('kofi');
+    await r.start([['me', 'kofi'], ['ama', 'ben', 'esi']]);
+    await r.unmute('kofi');
+    await wait(300);
+    assert.equal(r.hears(), 'kofi-fr');
+    r.mute('kofi');
+    await r.end();
+    await wait(1300);
+    await r.unmute('kofi');
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-fr');
+  },
+  'muted, and I chose the original of this translated speaker: the original': async () => {
+    const setup = french('kofi');
+    setup.over.listenerTranslationPreferences = { perSpeaker: new Map([['kofi', { speakerId: 'kofi', language: null, wantOriginal: true }]]) };
+    const r = room(setup);
+    r.transports.find((t) => t.producerId === 'kofi-fr').consumer.pause();
+    await r.start(groups);
+    r.mute('kofi');
+    await r.end();
+    await wait(1300);
+    await r.unmute('kofi');
+    assert.equal(r.hears(), all);
   },
   'somebody removed or gone does not come back': async () => {
     const r = room();
@@ -510,5 +717,7 @@ const cases = {
     players = [];
   }
   if (failed) process.exitCode = 1;
-  console.log(failed ? `${failed} failed` : 'voices after groups: ok');
+  const other = process.env.NAMES ? 0 : require('node:child_process').spawnSync(process.execPath, [__filename], { env: { ...process.env, NAMES: '0' }, encoding: 'utf8' });
+  if (other) { console.log(`--- the same without the names of the sounds\n${other.stdout}${other.stderr}`); if (other.status) process.exitCode = 1; }
+  console.log(failed ? `${failed} failed` : `voices after groups${NAMES ? '' : ', names unknown'}: ok`);
 })();

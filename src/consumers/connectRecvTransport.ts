@@ -1,6 +1,7 @@
 import { Socket } from "socket.io-client";
 import { ConsumerResumeType, ConsumerResumeParameters, Transport as TransportType } from "../@types/types";
 import { hasTranslatedVoice } from "./translationConsumerSwitch";
+import { settleNewSound } from "../methods/breakoutRoomsMethods/resumeVoicesAfterGroups";
 import { Consumer, Device, Transport } from "mediasoup-client/lib/types";
 
 // Type for speaker translation state tracking
@@ -171,6 +172,7 @@ export const connectRecvTransport = async ({
                     } catch (error) {
                       // Don't let translation check break the main consumer flow
                     }
+                    settleNewSound(remoteProducerId, parameters);
                   }
                 } catch (error) {
                   // Handle error

@@ -2,6 +2,7 @@ import { Socket } from "socket.io-client";
 import { ConsumerResumeType, ConsumerResumeParameters, Transport as TransportType } from "../@types/types";
 import { hasTranslatedVoice } from "./translationConsumerSwitch";
 import { settleNewSound } from "../methods/breakoutRoomsMethods/resumeVoicesAfterGroups";
+import { notePicture } from "./waitingPictures";
 import { Consumer, Device, Transport } from "mediasoup-client/lib/types";
 
 // Type for speaker translation state tracking
@@ -154,6 +155,7 @@ export const connectRecvTransport = async ({
                   // This original may arrive after its translated voice: then pause it at once. A speaker with
                   // translation on but no translated voice (captions only) stays audible.
                   // Wrap in try-catch to ensure translation issues don't break main consumer flow
+                  if (params.kind === 'video') notePicture(remoteProducerId, consumer, parameters);
                   if (params.kind === 'audio') {
                     try {
                       const { translationProducerMap, activeTranslationProducerIds } = parameters.getUpdatedAllParams();

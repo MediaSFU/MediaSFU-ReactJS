@@ -1,4 +1,5 @@
 import { Socket } from "socket.io-client";
+import { showWaitingPictures } from '../../consumers/waitingPictures';
 import {
   Participant, CoHostResponsibility, OnScreenChangesType, OnScreenChangesParameters, Request, ConnectIpsParameters,
   ReorderStreamsParameters, ConnectIpsType, SleepType, ReorderStreamsType, Settings, ConsumeSocket, ConnectLocalIpsType, ConnectLocalIpsParameters,
@@ -187,6 +188,7 @@ export const allMembersRest = async ({
     (participant) => !participant.isBanned && !participant.isSuspended
   );
   updateParticipants(participants);
+  void showWaitingPictures(parameters as any); // a camera can arrive before the list that names its owner
 
   // Update UI if dispActiveNames contains participants not in the participants array
   if (dispActiveNames.length > 0) {

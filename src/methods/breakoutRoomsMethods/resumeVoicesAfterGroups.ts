@@ -1,5 +1,5 @@
 import { Participant, Transport } from "../../@types/types";
-import { setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
+import { isSpeakerInMyBreakoutRoom, setOriginalAudioElementSilenced } from "../../consumers/translationConsumerSwitch";
 import { getLocallyPausedProducerIds } from "../utils/headless/sessionExtras";
 
 type Live = Record<string, any>;
@@ -39,11 +39,11 @@ export const translatedVoiceOf = (person: Participant, originalId: string, live:
     ?? voices[voices.length - 1][1]; // the newest
 };
 
-/** Everybody present whom this listener has not silenced: each original id with the translated voice in its place. */
-const everybody = (live: Live): Map<string, string | undefined> => {
+/** Everybody present (or only `name`) whom this listener has not silenced: each original id with the translated voice in its place. */
+const everybody = (live: Live, name?: string): Map<string, string | undefined> => {
   const silenced = new Set(getLocallyPausedProducerIds());
   const all = new Map<string, string | undefined>();
-  ((live.participants || []) as Participant[]).filter((person) => !person.isBanned).forEach((person) => {
+  ((live.participants || []) as Participant[]).filter((person) => !person.isBanned && (!name || person.name === name)).forEach((person) => {
     [person.audioID, person.ScreenAudioID].forEach((id) => {
       if (id && !silenced.has(id)) all.set(id, translatedVoiceOf(person, id, live));
     });
@@ -87,24 +87,26 @@ const playOriginal = (id: string) => (on: boolean) => {
  *
  * With a translated voice, that one comes back and its original goes off once it is on; if the server refuses, or hasn't
  * answered after two seconds, the original stays or comes back. A translation mutes the original's player too, and one
- * that ended during the groups left it muted, so the player goes on and off with its connection. Left alone: people who are gone, removed or silenced by this listener. A muted person is
- * turned on too; the server sends nothing until they speak again. Where the host was does not matter any more.
+ * that ended during the groups left it muted, so the player goes on and off with its connection. Left alone: people who are gone, removed or silenced by this listener. Where the
+ * host was does not matter any more. Somebody muted has no sound id until they unmute: see `resumeVoiceAfterUnmute`.
  */
 export const resumeVoicesAfterGroups = (
   parameters: Source,
   looks: number[] = [150, 1000],
-  unanswered: Set<string> = new Set() // translated voices the server was asked for, kept over all looks
+  unanswered: Set<string> = new Set(), // translated voices the server was asked for, kept over all looks
+  name?: string // only this person, who has just unmuted; while groups run, only somebody of the listener's own group
 ): void => {
+  const mayHear = (now: Live) => !groupsRun(now) || (!!name && isSpeakerInMyBreakoutRoom(name, now as any));
   const live = parameters.getUpdatedAllParams();
-  if (groupsRun(live)) return; // the next groups have started
+  if (!name && !mayHear(live)) return; // the next groups have started
 
   // Asked again at the server's answer. null: this person is not to be heard any more.
   const voiceNow = (id: string) => {
     const now = parameters.getUpdatedAllParams();
-    const all = everybody(now);
-    return groupsRun(now) || !all.has(id) ? null : all.get(id);
+    const all = everybody(now, name);
+    return !mayHear(now) || !all.has(id) ? null : all.get(id);
   };
-  everybody(live).forEach((voiceId, id) => {
+  if (mayHear(live)) everybody(live, name).forEach((voiceId, id) => {
     if (!voiceId) {
       turnOn(soundOf(live, id), () => voiceNow(id) === undefined, playOriginal(id));
       return;
@@ -133,10 +135,24 @@ export const resumeVoicesAfterGroups = (
   if (looks.length) {
     setTimeout(() => {
       try {
-        resumeVoicesAfterGroups(parameters, looks.slice(1), unanswered);
+        resumeVoicesAfterGroups(parameters, looks.slice(1), unanswered, name);
       } catch {
         // The room is gone.
       }
     }, looks[0]);
+  }
+};
+
+/**
+ * Somebody unmutes in a room that has or had separate groups. A muted person has no sound id, so the groups' beginning
+ * paused them even for their own group, and the end could not bring them back. The id may come a moment after the
+ * message: it is looked for again. A room without groups is left alone.
+ */
+export const resumeVoiceAfterUnmute = (name: string, parameters: Source): void => {
+  try {
+    const live = parameters.getUpdatedAllParams();
+    if (name && (live.breakOutRoomStarted || live.breakOutRoomEnded)) resumeVoicesAfterGroups(parameters, [150, 1000, 2000], new Set(), name);
+  } catch {
+    // The room is gone.
   }
 };

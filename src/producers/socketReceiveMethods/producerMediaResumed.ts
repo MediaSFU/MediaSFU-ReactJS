@@ -1,4 +1,5 @@
 import { Participant, PrepopulateUserMediaParameters, PrepopulateUserMediaType, ReorderStreamsParameters, ReorderStreamsType } from "../../@types/types";
+import { resumeVoiceAfterUnmute } from "../../methods/breakoutRoomsMethods/resumeVoicesAfterGroups";
 
 export interface ProducerMediaResumedParameters extends PrepopulateUserMediaParameters, ReorderStreamsParameters {
   meetingDisplayType: string;
@@ -81,6 +82,8 @@ export const producerMediaResumed = async ({
     reorderStreams,
     prepopulateUserMedia,
   } = parameters;
+
+  resumeVoiceAfterUnmute(name, parameters);
 
   // Update to resume the audio only of a participant
   const participant = participants.find((obj) => obj.name === name);

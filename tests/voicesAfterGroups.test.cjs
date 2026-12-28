@@ -30,6 +30,7 @@ function load(relative) {
   return exports;
 }
 const { breakoutRoomUpdated } = load('src/methods/breakoutRoomsMethods/breakoutRoomUpdated.ts');
+const { producerMediaResumed } = load('src/producers/socketReceiveMethods/producerMediaResumed.ts');
 const { dispStreams } = load('src/consumers/dispStreams.ts');
 const { resumePauseStreams } = load('src/consumers/resumePauseStreams.ts');
 const { resumePauseAudioStreams } = load('src/consumers/resumePauseAudioStreams.ts');
@@ -64,7 +65,7 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
   ];
   const nothing = async () => {};
   const p = {
-    member: me, islevel: me === 'host' ? '2' : '1', eventType: 'conference', hostLabel: 'host', participants: people, ref_participants: people, participantsAll: people,
+    member: me, islevel: me === 'host' ? '2' : '1', eventType: 'conference', hostLabel: 'host', mainScreenFilled: true, participants: people, ref_participants: people, participantsAll: people,
     consumerTransports, allAudioStreams: people.map((one) => ({ producerId: one.audioID, name: one.name })), audStreamNames: [], streamNames: [],
     breakOutRoomStarted: false, breakOutRoomEnded: false, breakoutRooms: [], limitedBreakRoom: [], hostNewRoom: -1, mainRoomsLength: 1, currentUserPage: 0,
     paginatedStreams: [[]], newLimitedStreams: [], remoteScreenStream: [], doPaginate: true, prevDoPaginate: false, shared: false, shareScreenStarted: false, shareEnded: false, screenId: '',
@@ -82,6 +83,15 @@ function room({ me = 'me', names = ['me', 'ama', 'ben', 'kofi', 'esi'], voices =
   return {
     p, muted, refused, slow, transports: consumerTransports,
     start: (groups, more = {}) => { p.paginatedStreams = [[], ...groups.map(() => [])]; return tell({ status: 'started', breakoutRooms: groups.map((group) => group.map((name) => ({ name }))), ...more }); },
+    // As the server does it: a muted person has no sound id; unmuting sends a message to all and brings the same id back.
+    mute: (name) => { muted.add(name); p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: true, audioID: '' } : one)); },
+    unmute: async (name, idAfter = 0) => {
+      const id = () => { muted.delete(name); p.participants = p.ref_participants = p.participants.map((one) => (one.name === name ? { ...one, muted: false, audioID: `${name}-own` } : one)); };
+      if (!idAfter) id();
+      await producerMediaResumed({ name, kind: 'audio', parameters: { ...p } });
+      if (idAfter) { await wait(idAfter); id(); }
+      await wait(5);
+    },
     end: () => tell({ status: 'ended', breakoutRooms: [] }),
     hears: () => p.consumerTransports.filter((one) => !one.consumer.paused && !one.consumer.closed && one.consumer.track.enabled && !one.server.paused && !muted.has(one.name) && !players.some((player) => player.dataset.producerId === one.producerId && (player.muted || player.paused))).map((one) => one.producerId).sort().join(' '),
   };
@@ -292,6 +302,106 @@ const cases = {
     r.muted.delete('kofi');
     assert.equal(r.hears(), all);
   },
+  'muted at the end, as the server does it (no sound id): heard after unmuting': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi'); r.mute('ama');
+    await r.end();
+    assert.equal(r.hears(), 'ben-own esi-own host-own');
+    await wait(1300); // the looks after the end are over
+    await r.unmute('kofi'); await r.unmute('ama');
+    assert.equal(r.hears(), all);
+  },
+  'the sound id comes half a second after the message': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi');
+    await r.end();
+    await wait(1300);
+    await r.unmute('kofi', 500);
+    await wait(1300);
+    assert.equal(r.hears(), all);
+  },
+  'muted at the end, with a translated voice: only that one after unmuting': async () => {
+    const r = room(french('kofi'));
+    holdOriginal(r, 'kofi');
+    await r.start(groups);
+    r.mute('kofi');
+    await r.end();
+    await wait(1300);
+    await r.unmute('kofi');
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own kofi-fr');
+  },
+  'muted at the end, removed before the message: stays silent': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi');
+    await r.end();
+    r.p.participants.find((one) => one.name === 'kofi').isBanned = true;
+    await r.unmute('kofi');
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own');
+  },
+  'new groups before the unmute: only my own group hears them': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi'); r.mute('esi');
+    await r.end();
+    await r.start([['me', 'kofi'], ['ama', 'ben', 'esi']]);
+    await r.unmute('kofi'); await r.unmute('esi');
+    await wait(1200);
+    assert.equal(r.hears(), 'kofi-own');
+    await r.end();
+    assert.equal(r.hears(), all);
+  },
+  'muted when the groups begin: heard by the own group after unmuting, by nobody else': async () => {
+    const r = room();
+    ['ama', 'kofi'].forEach(r.mute);
+    await r.start(groups);
+    await wait(200);
+    assert.equal(r.hears(), 'ben-own');
+    await r.unmute('ama'); await r.unmute('kofi');
+    await wait(1200);
+    assert.equal(r.hears(), 'ama-own ben-own');
+    await r.end();
+    assert.equal(r.hears(), all);
+  },
+  'the host is muted when the groups begin: heard after unmuting where the host is': async () => {
+    for (const [me, wanted] of [['me', 'ama-own ben-own'], ['esi', 'host-own']]) {
+      const r = room({ me });
+      r.mute('host');
+      await r.start([['me', 'ama', 'ben']], {});
+      await r.unmute('host');
+      await wait(300);
+      assert.equal(r.hears(), me === 'me' ? wanted : 'host-own kofi-own');
+    }
+  },
+  'unmuted in another group just before the end, the sound id comes after it': async () => {
+    const r = room();
+    await r.start(groups);
+    r.mute('kofi');
+    const late = r.unmute('kofi', 400);
+    await r.end();
+    await late; await wait(1000);
+    assert.equal(r.hears(), all);
+  },
+  'moved to another group between the message and the answer: not heard': async () => {
+    const r = room();
+    r.mute('ama');
+    await r.start(groups);
+    r.slow.set('ama-own', 60);
+    await r.unmute('ama');
+    await r.start([['ama', 'kofi', 'esi'], ['me', 'ben']]);
+    await wait(1300);
+    assert.equal(r.hears(), 'ben-own');
+  },
+  'a room that never had groups: unmuting changes nothing': async () => {
+    const r = room();
+    r.mute('kofi');
+    holdOriginal(r, 'kofi'); // paused for a reason of its own
+    await r.unmute('kofi');
+    await wait(300);
+    assert.equal(r.hears(), 'ama-own ben-own esi-own host-own');
+  },
   'somebody removed or gone does not come back': async () => {
     const r = room();
     await r.start(groups);
@@ -352,6 +462,18 @@ const cases = {
     await setParticipantPlayback({ parameters: r.p, name: 'kofi', kind: 'audio', paused: false }); // the mark is shared by all rooms here
     assert.equal(heard, 'ama-own ben-own esi-own host-own');
   },
+  'silenced for myself while muted at the end: stays silent after unmuting': async () => {
+    const r = room();
+    await r.start(groups);
+    await setParticipantPlayback({ parameters: r.p, name: 'kofi', kind: 'audio', paused: true });
+    r.mute('kofi');
+    await r.end();
+    await r.unmute('kofi');
+    await wait(1300);
+    const heard = r.hears();
+    await setParticipantPlayback({ parameters: r.p, name: 'kofi', kind: 'audio', paused: false });
+    assert.equal(heard, 'ama-own ben-own esi-own host-own');
+  },
   'a new round starts right after the end: my new group only': async () => {
     const r = room();
     await r.start(groups);
@@ -380,7 +502,7 @@ const cases = {
   };
   // Each case has a room of its own, so they play side by side; those with players share the page's audio elements, and
   // the silenced one marks people for all rooms: they go last, once the others have stopped looking.
-  const alone = ([name]) => name.startsWith('player') || name.includes('silenced');
+  const alone = ([name]) => name.startsWith('player') || /silenced/i.test(name);
   await Promise.all(Object.entries(cases).filter((one) => !alone(one)).map(play));
   await wait(2200);
   for (const one of Object.entries(cases).filter(alone)) {

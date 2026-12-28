@@ -52,14 +52,14 @@ function collect(
   return Array.isArray(entries) ? entries : [];
 }
 
-function dedupe(entries: (Participant | Stream)[]): ResolvedMedia[] {
+function dedupe(entries: (Participant | Stream)[], kind: 'video' | 'audio'): ResolvedMedia[] {
   const seen = new Set<string>();
   const resolved: ResolvedMedia[] = [];
   for (const entry of entries) {
     const producerId = (entry as any)?.producerId || '';
     if (SELF_PRODUCER_IDS.has(producerId)) continue;
     const stream = toMediaStream(entry);
-    if (!hasRenderableTrack(stream, 'video', false)) continue;
+    if (!hasRenderableTrack(stream, kind, false)) continue;
     const key = producerId || stream.id || '';
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
@@ -106,7 +106,7 @@ export function getRemoteVideoStreams({
   return dedupe([
     ...collect(source.oldAllStreams),
     ...collect(source.allVideoStreams),
-  ]);
+  ], 'video');
 }
 
 export type GetRemoteAudioStreamsType = (
@@ -114,7 +114,13 @@ export type GetRemoteAudioStreamsType = (
 ) => ResolvedMedia[];
 
 /**
- * Every remote audio producer in the room.
+ * Every remote sound this listener hears now, also of people without a camera.
+ *
+ * It lists what the room itself would play, and nothing else. Left out: people of another breakout room, people this
+ * listener has silenced, a speaker's own voice while a translated voice plays in its place, whoever has left, and
+ * yourself. A muted person stays in the list and is silent. The sound of a shared screen and translated voices are
+ * entries of their own. `name` is empty as long as the owner is not known. The list changes with the room: read it again
+ * from the latest parameters.
  *
  * Note that for *hearing* participants you normally want
  * {@link getAudioGridComponents} instead — MediaSFU prepares its own audio
@@ -125,7 +131,24 @@ export function getRemoteAudioStreams({
   parameters,
 }: HeadlessOptions): ResolvedMedia[] {
   const source: HeadlessParameters = parameters || {};
-  return dedupe(collect(source.allAudioStreams));
+  const live = source as Record<string, any>;
+  const people = (live.participants || []) as Participant[];
+  const transports = (live.consumerTransports || []) as { producerId?: string; consumer?: { paused?: boolean; closed?: boolean } }[];
+  const names = (live.audStreamNames || []) as { producerId?: string; name?: string }[];
+  const plays = (id: string) => transports.some(({ producerId, consumer }) => producerId === id && !!consumer && !consumer.paused && !consumer.closed);
+  const isReplaced = (id: string) =>
+    Object.values((live.translationProducerMap?.[id] || {}) as Record<string, string>).some((voice) => live.activeTranslationProducerIds?.has?.(voice) && plays(voice));
+
+  return dedupe(collect(source.allAudioStreams), 'audio')
+    .map((one) => ({
+      ...one,
+      name: one.name || people.find((person) => !!one.producerId && person.audioID === one.producerId)?.name || names.find((kept) => !!one.producerId && kept.producerId === one.producerId)?.name || '',
+    }))
+    .filter(({ producerId, name }) => {
+      if (name && name === live.member && !live.activeTranslationProducerIds?.has?.(producerId)) return false;
+      // Without connections in the parameters (a preview, a test) there is nothing more to go by.
+      return !producerId || !transports.length || (plays(producerId) && !isReplaced(producerId));
+    });
 }
 
 export type GetLocalVideoStreamType = (

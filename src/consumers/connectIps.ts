@@ -199,7 +199,7 @@ export const connectIps = async ({
         consume_sockets,
         remIP,
         apiUserName,
-        apiToken,
+        apiToken: apiToken ? "set" : "missing", // the token itself opens the room, so it stays out of the console
       });
       return [consume_sockets, roomRecvIPs];
     }

@@ -9,7 +9,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../src');
 const cache = new Map();
 const nothing = () => new Proxy(function () {}, { get: (_t, key) => (key === '__esModule' ? true : key === Symbol.toPrimitive ? () => '' : key === 'then' ? undefined : nothing()), apply: () => nothing(), construct: () => nothing() });
-const OWN = /(connectRecvTransport|consumerResume|waitingPictures|allMembers|allMembersRest|breakoutRoomUpdated|resumeVoicesAfterGroups|soundOwner|sessionExtras)$/;
+const OWN = /(connectRecvTransport|consumerResume|waitingPictures|allMembers|allMembersRest|breakoutRoomUpdated|processConsumerTransports|resumeVoicesAfterGroups|soundOwner|sessionExtras)$/;
 function load(file) {
   if (cache.has(file)) return cache.get(file);
   const module = { exports: {} };
@@ -24,6 +24,7 @@ const { consumerResume } = load(path.join(root, 'consumers/consumerResume.tsx'))
 const { allMembers } = load(path.join(root, 'producers/socketReceiveMethods/allMembers.ts'));
 const { allMembersRest } = load(path.join(root, 'producers/socketReceiveMethods/allMembersRest.ts'));
 const { breakoutRoomUpdated } = load(path.join(root, 'methods/breakoutRoomsMethods/breakoutRoomUpdated.ts'));
+const { processConsumerTransports } = load(path.join(root, 'consumers/processConsumerTransports.ts'));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** `me` watches; ids: whose camera or screen the list names. */
@@ -77,6 +78,14 @@ const cases = {
   'turned off while waiting: not shown': async (viewer) => { const r = room({ viewer }); await r.picture('ama-1'); r.off('ama-1'); await r.list({}); await r.list({ ama: 'ama-1' }); assert.equal(r.cameras(), ''); await r.list({ ama: 'ama-2' }); await r.picture('ama-2'); assert.equal(r.cameras(), 'ama-2'); },
   'the person leaves while waiting: forgotten': async (viewer) => { const r = room({ viewer }); await r.picture('ama-1'); await r.list({}, { gone: ['ama'] }); assert.equal(r.cameras(), ''); r.off('ama-1'); await r.list({ ama: 'ama-1' }); assert.equal(r.cameras(), ''); },
   "the host's new list comes with the groups": async (viewer) => { if (viewer !== '2') return; const r = room({ viewer }); await r.picture('ama-1'); await r.groups({ ama: 'ama-1' }); assert.equal(r.cameras(), 'ama-1'); },
+  'the page is drawn again just before: the older drawing does not pause the camera that has come': async (viewer) => {
+    const drawn = { consumerTransports: ['ama-1', 'ben-1'].map((producerId) => ({ producerId, serverConsumerTransportId: producerId, socket_: { emit: (_event, _data, ack) => ack?.({ resumed: true }) }, consumer: { kind: 'video', paused: false, pause() { this.paused = true; }, resume() { this.paused = false; } } })) };
+    const parameters = { remoteScreenStream: [], oldAllStreams: [], newLimitedStreams: [], sleep: ({ ms }) => wait(ms) }; parameters.getUpdatedAllParams = () => parameters;
+    const draw = (...ids) => processConsumerTransports({ ...drawn, lStreams_: ids.map((producerId) => ({ producerId })), parameters });
+    const older = draw(); await wait(20); const newer = draw('ama-1'); await Promise.all([older, newer]);
+    assert.deepEqual(drawn.consumerTransports.map((one) => one.consumer.paused), [false, true], 'ama is drawn, ben is on no page');
+    await draw('ben-1'); assert.deepEqual(drawn.consumerTransports.map((one) => one.consumer.paused), [true, false], `the next page (${viewer})`);
+  },
   'my own camera stays out': async (viewer) => { const r = room({ viewer }); await r.picture('me-1'); await r.list({ me: 'me-1' }); assert.equal(r.cameras(), ''); },
   'a shared screen first, then the list': async (viewer) => { const r = room({ viewer }); await r.picture('ama-s'); assert.equal(r.screen(), ''); await r.list({ 'ama-screen': 'ama-s' }); assert.equal(r.screen(), 'ama-s'); assert.equal(r.cameras(), ''); },
 };

@@ -1,5 +1,9 @@
 import { Stream, Participant, Transport, SleepType } from "../@types/types";
 
+/** Which look at the pictures drew this one last: an older look that is still waiting must not pause what a newer one draws. */
+const drawnBy = new WeakMap<object, number>();
+let looks = 0;
+
 export interface ProcessConsumerTransportsParameters {
   remoteScreenStream: Stream[];
   oldAllStreams: (Stream | Participant)[];
@@ -87,16 +91,13 @@ export async function processConsumerTransports({
       );
     }
 
+    const isDrawn = (transport: Transport) =>
+      isValidProducerId(transport.producerId, lStreams_, remoteScreenStream, oldAllStreams, newLimitedStreams);
+
     // Get paused consumer transports that are not audio
     const consumerTransportsToResume = consumerTransports.filter(
       (transport) =>
-        isValidProducerId(
-          transport.producerId,
-          lStreams_,
-          remoteScreenStream,
-          oldAllStreams,
-          newLimitedStreams
-        ) &&
+        isDrawn(transport) &&
         transport.consumer?.paused === true &&
         transport.consumer.kind !== "audio"
     );
@@ -119,12 +120,18 @@ export async function processConsumerTransports({
         !newLimitedStreams.some((stream) => stream.producerId === transport.producerId)
     );
 
+    const look = (looks += 1);
+    for (const transport of consumerTransports) {
+      if (transport.consumer && isDrawn(transport)) drawnBy.set(transport.consumer, look);
+    }
+
     // Pause consumer transports after a short delay
     await sleep({ ms: 100 });
 
     // Emit consumer.pause() for each filtered transport (not audio)
     for (const transport of consumerTransportsToPause) {
-     transport.consumer.pause();
+      if (transport.consumer && (drawnBy.get(transport.consumer) ?? 0) > look) continue;
+      transport.consumer.pause();
        transport.socket_.emit(
         "consumer-pause",
         { serverConsumerId: transport.serverConsumerTransportId },

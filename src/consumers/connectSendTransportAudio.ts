@@ -53,10 +53,13 @@ const connectLocalSendTransportAudio = async ({
 
 export const updateMicLevel = async (audioProducer: Producer, updateAudioLevel: (level: number) => void) => {
   try {
-    setInterval(() => {
-      const sender = audioProducer!.rtpSender;
+    const timer = setInterval(() => {
+      // Another microphone, or the end of the call: this one is measured no longer.
+      if (!audioProducer || audioProducer.closed) return clearInterval(timer);
+      const sender = audioProducer.rtpSender;
 
       sender?.getStats().then((stats) => {
+        if (audioProducer.closed) return;
         stats.forEach((report) => {
 
           if (report.type === "media-source" && report.kind === "audio" && report.audioLevel !== undefined) {

@@ -14,14 +14,14 @@ function load(file) {
   return exports;
 }
 const src = process.env.SRC || path.resolve(__dirname, '../src');
-const { startShareScreen } = load(path.join(src, 'consumers/startShareScreen.ts'));
+const fresh = () => { cache.clear(); return load(path.join(src, 'consumers/startShareScreen.ts')); }; // a new page each time
 const { connectSendTransportScreen } = load(path.join(src, 'consumers/connectSendTransportScreen.ts'));
 const refuse = (name) => Object.assign(new Error(name), { name });
 const share = async ({ answers = [], own = true, given = true, ...more } = {}) => {
   const seen = { asked: [], alerts: [], streams: [], shared: [] };
   const devices = answers === null ? {} : { getDisplayMedia: async (options) => { seen.asked.push(options); const answer = answers[seen.asked.length - 1]; if (answer instanceof Error) throw answer; return answer ?? 'stream'; } };
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'test', mediaDevices: own ? devices : { other: true } } });
-  await startShareScreen({ parameters: { shared: false, onWeb: true, targetWidth: 1920, targetHeight: 1080, ...(given ? { mediaDevices: devices } : {}), screenAudioMode: 'off',
+  await fresh().startShareScreen({ parameters: { shared: false, onWeb: true, targetWidth: 1920, targetHeight: 1080, ...(given ? { mediaDevices: devices } : {}), screenAudioMode: 'off',
     showAlert: ({ message }) => seen.alerts.push(message), updateShared: (value) => seen.shared.push(value), streamSuccessScreen: async ({ stream }) => { seen.streams.push(stream); }, ...more } });
   return seen;
 };

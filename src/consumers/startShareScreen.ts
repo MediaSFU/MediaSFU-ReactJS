@@ -26,6 +26,8 @@ export interface StartShareScreenParameters extends StreamSuccessScreenParameter
   screenAudioPrompt?: () => Promise<ScreenAudioChoice>;
   /** Override browser detection of display-audio capture (Chromium desktop by default). */
   displayAudioCapable?: boolean;
+  /** Set when the picker opens before the server has answered: its answer, or null if none came. */
+  screenShareAllowed?: Promise<boolean | null>;
   isDarkMode?: boolean;
 
   // mediasfu functions
@@ -43,14 +45,34 @@ export type StartShareScreenType = (options: StartShareScreenOptions) => Promise
 /** What a browser throws when it cannot fulfil the wished size and rate; anything else is the person's or the page's answer. */
 const REFUSED_OPTIONS = ["OverconstrainedError", "TypeError", "NotSupportedError"];
 
-/** Opens the picker. If the browser's own one refuses our wishes for the picture, it is asked once more without them. */
+// Known after the first try on this page: the picker opens only in a tap; it refuses our wishes for the picture.
+let tapRefused = false;
+let wishesRefused = false;
+
+/**
+ * Safari, and every browser on an iPad or iPhone, opens the picker only directly in a tap, and once per tap. After the
+ * server's answer it is too late there, so the picker comes first; nothing is sent before the server has said yes.
+ */
+export const isPickerBoundToTap = (): boolean => {
+  const agent = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  return tapRefused || (/AppleWebKit/i.test(agent) && !/(Chrome|Chromium|Edg|OPR)\/|Android/i.test(agent));
+};
+
+/** Opens the picker. If the browser's own one refuses our wishes for the picture, it is asked without them. */
 const openScreenPicker = async (mediaDevices: MediaDevices, options: DisplayMediaStreamOptions): Promise<MediaStream> => {
+  const isBrowsers = typeof navigator !== "undefined" && mediaDevices === navigator.mediaDevices;
+  const plain: DisplayMediaStreamOptions = options.audio ? { video: true, audio: true } : { video: true };
   try {
-    return await mediaDevices.getDisplayMedia(options);
+    try {
+      return await mediaDevices.getDisplayMedia(isBrowsers && wishesRefused ? plain : options);
+    } catch (error) {
+      if (!isBrowsers || wishesRefused || !REFUSED_OPTIONS.includes((error as Error)?.name)) throw error;
+      wishesRefused = true;
+      return await mediaDevices.getDisplayMedia(plain);
+    }
   } catch (error) {
-    const isBrowsers = typeof navigator !== "undefined" && mediaDevices === navigator.mediaDevices;
-    if (!isBrowsers || !REFUSED_OPTIONS.includes((error as Error)?.name)) throw error;
-    return await mediaDevices.getDisplayMedia(options.audio ? { video: true, audio: true } : { video: true });
+    if (isBrowsers && (error as Error)?.name === "InvalidStateError") tapRefused = true;
+    throw error;
   }
 };
 
@@ -109,6 +131,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
     screenAudioMode = "ask",
     screenAudioPrompt,
     displayAudioCapable,
+    screenShareAllowed,
     isDarkMode,
 
     streamSuccessScreen,
@@ -138,6 +161,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
         withAudio = choice === "audio";
       }
       shared = true;
+      let opened = false;
       await openScreenPicker(
         mediaDevices,
         buildDisplayMediaOptions({
@@ -147,12 +171,25 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
         })
       )
         .then(async (stream: MediaStream) => {
+          opened = true;
+          const allowed = screenShareAllowed ? await screenShareAllowed : true;
+          if (!allowed) {
+            // Nothing was sent: the picture is let go again.
+            stream.getTracks().forEach((track) => track.stop());
+            shared = false;
+            showAlert?.({
+              message: allowed === false ? "You are not allowed to share screen" : "Could not share screen, check and retry",
+              type: "danger",
+              duration: 3000,
+            });
+            return;
+          }
           await streamSuccessScreen({ stream, parameters });
         })
-        .catch(async () => {
+        .catch(async (error: Error) => {
           shared = false;
           showAlert?.({
-            message: "Could not share screen, check and retry",
+            message: !opened && error?.name === "InvalidStateError" ? "Tap share once more" : "Could not share screen, check and retry",
             type: "danger",
             duration: 3000,
           });

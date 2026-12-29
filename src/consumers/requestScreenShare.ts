@@ -1,6 +1,8 @@
 import { Socket } from "socket.io-client";
 import { ShowAlert, StartShareScreenType, StartShareScreenParameters } from "../@types/types";
 
+import { isPickerBoundToTap, startShareScreen as ownStartShareScreen } from "./startShareScreen";
+
 export interface RequestScreenShareParameters extends StartShareScreenParameters {
   socket: Socket;
   showAlert?: ShowAlert
@@ -80,6 +82,17 @@ export async function requestScreenShare({ parameters }: RequestScreenShareOptio
     // Check if the user is in local UI mode
     if (localUIMode === true) {
       await startShareScreen({ parameters });
+      return;
+    }
+
+    // Where the picker opens only in a tap, it opens now and the server is asked at the same time. The SDK's own start waits
+    // for the yes before anything is sent; an app's own start function doesn't know that, so it is called after the yes.
+    if (startShareScreen === ownStartShareScreen && isPickerBoundToTap()) {
+      const screenShareAllowed = new Promise<boolean | null>((resolve) => {
+        socket.emit("requestScreenShare", (answer: { allowScreenShare?: boolean } | undefined) => resolve(answer?.allowScreenShare === true));
+        setTimeout(() => resolve(null), 15000);
+      });
+      await startShareScreen({ parameters: { ...parameters, targetWidth, targetHeight, screenShareAllowed } });
       return;
     }
 

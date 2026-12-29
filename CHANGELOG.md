@@ -2,6 +2,7 @@
 
 Repairs for rooms with separate groups (breakout rooms), live translation and the chat. No change is needed in your app.
 
+- **In separate groups you hear your own group,** also when you are moved to another one or the page is redrawn.
 - **When separate groups end, everybody hears everybody again.**
 - **Whoever is muted when groups begin or end is heard as soon as they unmute.**
 - **While groups run, you go on hearing a translated speaker of your group.**

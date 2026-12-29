@@ -1,6 +1,14 @@
 import { Transport, Producer, Device, ProducerOptions } from "mediasoup-client/lib/types";
 import { produceOnce } from "./sendTransportGuard";
 
+/** VP9 for the screen. In a browser only if it can also send it (some only receive it); without it the library chooses. */
+const screenCodec = (device: Device | null | undefined, onWeb?: boolean) => {
+  const isVp9 = (codec: { mimeType: string }) => codec.mimeType.toLowerCase() === "video/vp9";
+  const vp9 = device?.rtpCapabilities?.codecs?.find(isVp9);
+  const canSend = (device as { sendRtpCapabilities?: Device["rtpCapabilities"] } | null | undefined)?.sendRtpCapabilities?.codecs;
+  return onWeb && canSend && !canSend.some(isVp9) ? undefined : vp9;
+};
+
 export interface ConnectSendTransportScreenParameters {
   screenProducer: Producer | null;
   localScreenProducer?: Producer | null;
@@ -40,11 +48,7 @@ const connectLocalSendTransportScreen = async ({
       device,
     } = parameters;
 
-    // Find VP9 codec for local screen share
-    const codec = device?.rtpCapabilities?.codecs?.find(
-      (codec: { mimeType: string }) =>
-        codec.mimeType.toLowerCase() === "video/vp9"
-    );
+    const codec = screenCodec(device, parameters.onWeb);
 
     // Produce local screen share data
     if (localProducerTransport) {
@@ -134,11 +138,7 @@ export const connectSendTransportScreen: ConnectSendTransportScreenType = async 
     // Retrieve screen share parameters
     params = screenParams;
 
-    // Find VP9 codec for screen share
-    const codec = device?.rtpCapabilities?.codecs?.find(
-      (codec: { mimeType: string }) =>
-        codec.mimeType.toLowerCase() === "video/vp9"
-    );
+    const codec = screenCodec(device, parameters.onWeb);
 
     // Produce screen share data using the producer transport
     if (targetOption === "remote" || targetOption === "all") {

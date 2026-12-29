@@ -40,6 +40,20 @@ export interface StartShareScreenOptions {
 // Export the type definition for the function
 export type StartShareScreenType = (options: StartShareScreenOptions) => Promise<void>;
 
+/** What a browser throws when it cannot fulfil the wished size and rate; anything else is the person's or the page's answer. */
+const REFUSED_OPTIONS = ["OverconstrainedError", "TypeError", "NotSupportedError"];
+
+/** Opens the picker. If the browser's own one refuses our wishes for the picture, it is asked once more without them. */
+const openScreenPicker = async (mediaDevices: MediaDevices, options: DisplayMediaStreamOptions): Promise<MediaStream> => {
+  try {
+    return await mediaDevices.getDisplayMedia(options);
+  } catch (error) {
+    const isBrowsers = typeof navigator !== "undefined" && mediaDevices === navigator.mediaDevices;
+    if (!isBrowsers || !REFUSED_OPTIONS.includes((error as Error)?.name)) throw error;
+    return await mediaDevices.getDisplayMedia(options.audio ? { video: true, audio: true } : { video: true });
+  }
+};
+
 /**
  * Starts the screen sharing process.
  *
@@ -86,7 +100,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
     shared,
     showAlert,
     updateShared,
-    mediaDevices,
+    mediaDevices = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined,
     onWeb,
     targetWidth = 1280,
     targetHeight = 720,
@@ -110,7 +124,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
       return;
     }
 
-    if (mediaDevices && mediaDevices.getDisplayMedia) {
+    if (typeof mediaDevices?.getDisplayMedia === "function") {
       // Screen audio needs a server that accepts it and a browser that can capture it (Chromium desktop).
       let withAudio =
         shouldShareScreenAudio({ supportsScreenAudio, screenAudioEnabled, screenAudioMode }) &&
@@ -124,14 +138,14 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
         withAudio = choice === "audio";
       }
       shared = true;
-      await mediaDevices
-        .getDisplayMedia(
-          buildDisplayMediaOptions({
-            targetWidth,
-            targetHeight,
-            withAudio,
-          })
-        )
+      await openScreenPicker(
+        mediaDevices,
+        buildDisplayMediaOptions({
+          targetWidth,
+          targetHeight,
+          withAudio,
+        })
+      )
         .then(async (stream: MediaStream) => {
           await streamSuccessScreen({ stream, parameters });
         })
@@ -145,7 +159,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
         });
     } else {
       showAlert?.({
-        message: "Could not share screen, check and retry",
+        message: "This browser can't share the screen. Update it, or share from a computer.",
         type: "danger",
         duration: 3000,
       });

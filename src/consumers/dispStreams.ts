@@ -635,7 +635,16 @@ export async function dispStreams({
 
     try {
       if (breakOutRoomStarted && !breakOutRoomEnded) {
-        await resumePauseAudioStreams({ inBreakRoom, breakRoom, parameters });
+        // The page this person is ON decides whom they hear, not the one being drawn: a redraw always draws the main page
+        // first, and another drawing can end after the one that brought them into their group.
+        const now = parameters.getUpdatedAllParams();
+        const group = now.currentUserPage > 0 ? now.currentUserPage - now.mainRoomsLength : -1;
+        const isKnown = Number.isInteger(group) && group < (now.breakoutRooms?.length ?? 0);
+        await resumePauseAudioStreams(
+          isKnown
+            ? { inBreakRoom: group >= 0, breakRoom: Math.max(group, -1), parameters }
+            : { inBreakRoom, breakRoom, parameters }
+        );
       } else {
         await resumePauseStreams({ parameters });
       }

@@ -26,8 +26,8 @@ export interface StartShareScreenParameters extends StreamSuccessScreenParameter
   screenAudioPrompt?: () => Promise<ScreenAudioChoice>;
   /** Override browser detection of display-audio capture (Chromium desktop by default). */
   displayAudioCapable?: boolean;
-  /** Set when the picker opens before the room was asked. null: send it; a text: let it go and say so; "": let it go. */
-  askBeforeSending?: () => Promise<string | null>;
+  /** Set when the picker opens before the room was asked. ask: null = send it, a text = let it go and say so. */
+  fromTap?: { ask: () => Promise<string | null>; hasLeft: () => boolean };
   isDarkMode?: boolean;
 
   // mediasfu functions
@@ -131,7 +131,7 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
     screenAudioMode = "ask",
     screenAudioPrompt,
     displayAudioCapable,
-    askBeforeSending,
+    fromTap,
     isDarkMode,
 
     streamSuccessScreen,
@@ -162,7 +162,11 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
       }
       shared = true;
       let opened = false;
-      let hasLeft = false;
+      let unsent: MediaStream | null = null;
+      const letGo = () => {
+        unsent?.getTracks().forEach((track) => track.stop());
+        unsent = null;
+      };
       await openScreenPicker(
         mediaDevices,
         buildDisplayMediaOptions({
@@ -173,26 +177,30 @@ export async function startShareScreen({ parameters }: StartShareScreenOptions):
       )
         .then(async (stream: MediaStream) => {
           opened = true;
-          const refusal = askBeforeSending ? await askBeforeSending() : null;
-          if (refusal !== null) {
-            // Nothing was sent: the picture is let go again.
-            stream.getTracks().forEach((track) => track.stop());
-            shared = false;
-            hasLeft = refusal === "";
-            if (!hasLeft) showAlert?.({ message: refusal, type: "danger", duration: 3000 });
-            return;
+          if (fromTap) {
+            unsent = stream;
+            const refusal = await fromTap.ask();
+            if (refusal !== null || fromTap.hasLeft()) {
+              letGo();
+              shared = false;
+              if (refusal && !fromTap.hasLeft()) showAlert?.({ message: refusal, type: "danger", duration: 3000 });
+              return;
+            }
+            unsent = null;
           }
           await streamSuccessScreen({ stream, parameters });
         })
         .catch(async (error: Error) => {
+          letGo();
           shared = false;
+          if (fromTap?.hasLeft()) return;
           showAlert?.({
             message: !opened && error?.name === "InvalidStateError" ? "Tap share once more" : "Could not share screen, check and retry",
             type: "danger",
             duration: 3000,
           });
         });
-      if (hasLeft) return; // the page may already hold another room
+      if (fromTap?.hasLeft()) return; // the page may already hold another room
     } else {
       showAlert?.({
         message: "This browser can't share the screen. Update it, or share from a computer.",

@@ -6,38 +6,42 @@ import { isPickerBoundToTap, startShareScreen as ownStartShareScreen } from "./s
 /** The connections on which somebody is choosing a picture right now. */
 const choosing = new WeakSet<object>();
 
-/** May the picture that was just chosen be sent, to this room and now? null: yes; a text: no, to be shown; "": the person has left. */
-const askRoom = async (atTap: RequestScreenShareParameters): Promise<string | null> => {
-  const { socket, roomName } = atTap;
+/** What was true at the tap, and the two questions asked later: is the person still in this room, and may the picture be sent? */
+const rememberTap = (parameters: RequestScreenShareParameters) => {
+  const { socket, roomName, screenshareSetting, adminRestrictSetting, getUpdatedAllParams } = parameters;
+
   const hasLeft = () => {
-    const now = atTap.getUpdatedAllParams();
+    const now = getUpdatedAllParams();
     return socket.connected === false || now.socket !== socket || now.roomName !== roomName;
   };
-  if (hasLeft()) return "";
 
-  const answer = await new Promise<boolean | null>((resolve) => {
-    const done = (value: boolean | null) => {
-      clearTimeout(timer);
-      socket.off?.("disconnect", none);
-      resolve(value);
-    };
-    const none = () => done(null);
-    const timer = setTimeout(none, 15000);
-    socket.once?.("disconnect", none);
-    socket.emit("requestScreenShare", (reply?: { allowScreenShare?: boolean }) => done(reply?.allowScreenShare === true));
-  });
-  if (hasLeft()) return "";
+  const ask = async (): Promise<string | null> => {
+    if (hasLeft()) return "";
+    const answer = await new Promise<boolean | null>((resolve) => {
+      const done = (value: boolean | null) => {
+        clearTimeout(timer);
+        socket.off?.("disconnect", none);
+        resolve(value);
+      };
+      const none = () => done(null);
+      const timer = setTimeout(none, 15000);
+      socket.once?.("disconnect", none);
+      socket.emit("requestScreenShare", (reply?: { allowScreenShare?: boolean }) => done(reply?.allowScreenShare === true));
+    });
 
-  // What changed while the picker was open: the host's rules, a whiteboard, separate groups.
-  const now = atTap.getUpdatedAllParams();
-  const isHost = now.islevel === "2" || now.youAreCoHost;
-  const isForbidden =
-    (!isHost && now.screenshareSetting !== atTap.screenshareSetting && now.screenshareSetting !== "allow") ||
-    (now.adminRestrictSetting && !atTap.adminRestrictSetting) ||
-    (now.whiteboardStarted && !now.whiteboardEnded) ||
-    (now.breakOutRoomStarted && !now.breakOutRoomEnded);
-  if (answer === false || isForbidden) return "You are not allowed to share screen";
-  return answer ? null : "Could not share screen, check and retry";
+    // What changed while the picker was open: the host's rules, a whiteboard, separate groups.
+    const now = getUpdatedAllParams();
+    const isHost = now.islevel === "2" || now.youAreCoHost;
+    const isForbidden =
+      (!isHost && now.screenshareSetting !== screenshareSetting && now.screenshareSetting !== "allow") ||
+      (now.adminRestrictSetting && !adminRestrictSetting) ||
+      (now.whiteboardStarted && !now.whiteboardEnded) ||
+      (now.breakOutRoomStarted && !now.breakOutRoomEnded);
+    if (answer === false || isForbidden) return "You are not allowed to share screen";
+    return answer ? null : "Could not share screen, check and retry";
+  };
+
+  return { ask, hasLeft };
 };
 
 export interface RequestScreenShareParameters extends StartShareScreenParameters {
@@ -127,8 +131,14 @@ export async function requestScreenShare({ parameters }: RequestScreenShareOptio
     if (startShareScreen === ownStartShareScreen && isPickerBoundToTap()) {
       if (choosing.has(socket)) return; // the picker of the last tap is still open, or the room hasn't answered yet
       choosing.add(socket);
+      const { ask, hasLeft } = rememberTap(parameters);
+      const askOnce = async () => {
+        const refusal = await ask();
+        setTimeout(() => choosing.delete(socket), 15000); // even if sending never comes to an end
+        return refusal;
+      };
       try {
-        await startShareScreen({ parameters: { ...parameters, targetWidth, targetHeight, askBeforeSending: () => askRoom(parameters) } });
+        await startShareScreen({ parameters: { ...parameters, targetWidth, targetHeight, fromTap: { ask: askOnce, hasLeft } } });
       } finally {
         choosing.delete(socket);
       }

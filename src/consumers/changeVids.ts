@@ -700,6 +700,12 @@ export const changeVids = async ({ screenChanged = false, parameters }: ChangeVi
         }
       }
 
+      // The groups' pages come after the main room's. Whoever is on a group's page stays on it when the main room gets more or fewer pages; otherwise
+      // they would see another group's page and stop hearing their own. Both numbers as they are now: somebody may have turned the page since this drawing began.
+      const now = getUpdatedAllParams();
+      const groupPage = now.currentUserPage - now.mainRoomsLength;
+      currentUserPage = now.currentUserPage > 0 && groupPage >= 0 ? remainingPaginatedStreams.length + groupPage : now.currentUserPage;
+      updateCurrentUserPage(currentUserPage);
       mainRoomsLength = remainingPaginatedStreams.length;
       updateMainRoomsLength(mainRoomsLength);
       // Add the remaining streams to the beginning of the paginatedStreams

@@ -124,9 +124,9 @@ export const processConsumerTransportsAudio = async ({
         { serverConsumerId: transport.serverConsumerTransportId },
         async ({ resumed }: { resumed: boolean }) => {
           if (!resumed) return;
-          if (sitsElsewhere(transport.producerId, parameters) || !wanted.get(transport.consumer as object)) {
+          if (sitsElsewhere(transport.producerId, parameters)) {
             transport.socket_.emit("consumer-pause", { serverConsumerId: transport.serverConsumerTransportId }, () => {});
-          } else {
+          } else if (wanted.get(transport.consumer as object)) {
             transport.consumer.resume();
           }
         }

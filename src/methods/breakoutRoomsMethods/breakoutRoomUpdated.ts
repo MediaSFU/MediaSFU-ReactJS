@@ -209,6 +209,8 @@ export const breakoutRoomUpdated = async ({
         meetingDisplayType = "all";
         updateMeetingDisplayType("all");
       }
+      // The page numbers mean something else from here on: the third page can be somebody else's group.
+      if (parameters.currentUserPage !== 0) parameters.updateCurrentUserPage?.(0);
       await onScreenChanges({ changed: true, parameters });
       if (islevel === "2") {
         await rePort({ restart: true, parameters });

@@ -2,7 +2,7 @@
 
 No change is needed in your app.
 
-- **Screen sharing on tablets, too.** It goes by what the browser can do. Safari opens its picker only directly in a tap, so there the picker comes first; the screen is sent once the room allows it.
+- **Screen sharing asks at the right moment.** It goes by what the browser can do. Safari opens its picker only directly in a tap, so there the picker comes first; the screen is sent once the room allows it.
 - **Clear words when it can't start:** the message says whether the browser can't share the screen, or asks for one more tap.
 
 ## 4.9.1 — 2026-12-27

@@ -3711,31 +3711,27 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     if (!returnUI && validated) getUpdatedAllParams();
   }, [microphone.notice]);
 
+  // Handlers from an earlier drawing (the window's size, the socket, the clock) keep these two getters. They read through
+  // the newest drawing, so what they publish and return is never older than the screen.
+  const currentParamsReaderRef = useRef<() => any>(() => ({}));
+  currentParamsReaderRef.current = () => ({ ...getAllParams(), ...mediaSFUFunctions() });
+
   const getUpdatedAllParams = () => {
     // Get all the params for the room as well as the update functions for them and Media SFU functions and return them
+    const now = currentParamsReaderRef.current();
     try {
       if (sourceParameters !== null) {
-        sourceParameters = {
-          ...getAllParams(),
-          ...mediaSFUFunctions(),
-        };
+        sourceParameters = now;
         publishSourceParameters(sourceParameters);
       }
     } catch {
       // Do nothing
     }
 
-    return {
-      ...getAllParams(),
-      ...mediaSFUFunctions(),
-    };
+    // A copy: callers write into it.
+    return { ...now };
   };
 
-  // A caller can retain this getter across publications. Read through the
-  // latest render closure so React state (including modal visibility) is fresh,
-  // just like the ref-backed media fields. This read never publishes.
-  const currentParamsReaderRef = useRef<() => any>(() => ({}));
-  currentParamsReaderRef.current = () => ({ ...getAllParams(), ...mediaSFUFunctions() });
   const getCurrentParams = useCallback(() => currentParamsReaderRef.current(), []);
 
   const mediaSFUFunctions = () => {

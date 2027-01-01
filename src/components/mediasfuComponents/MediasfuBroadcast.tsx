@@ -2541,14 +2541,17 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
     if (!returnUI && validated) getUpdatedAllParams();
   }, [microphone.notice]);
 
+  // Handlers from an earlier drawing (the window's size, the socket, the clock) keep these two getters. They read through
+  // the newest drawing, so what they publish and return is never older than the screen.
+  const currentParamsReaderRef = useRef<() => any>(() => ({}));
+  currentParamsReaderRef.current = () => ({ ...getAllParams(), ...mediaSFUFunctions() });
+
   const getUpdatedAllParams = () => {
     // Get all the params for the room as well as the update functions for them and Media SFU functions and return them
+    const now = currentParamsReaderRef.current();
     try {
       if (sourceParameters !== null) {
-        sourceParameters = {
-          ...getAllParams(),
-          ...mediaSFUFunctions(),
-        };
+        sourceParameters = now;
         if (updateSourceParameters) {
           updateSourceParameters(sourceParameters);
         }
@@ -2557,16 +2560,11 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
       // Do nothing
     }
 
-    return {
-      ...getAllParams(),
-      ...mediaSFUFunctions(),
-    };
+    // A copy: callers write into it.
+    return { ...now };
   };
 
-  const getCurrentParams = () => ({
-    ...getAllParams(),
-    ...mediaSFUFunctions(),
-  });
+  const getCurrentParams = () => currentParamsReaderRef.current();
 
   const mediaSFUFunctions = () => {
     // Media SFU functions

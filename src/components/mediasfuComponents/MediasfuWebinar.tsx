@@ -1,3 +1,4 @@
+import { closeRoomConnections } from "../../methods/utils/closeRoomConnections";
 import { hintFirstPage, hintMisspeltOptions, ROOM_OPTION_NAMES, reportPreJoinError } from "../../methods/utils/developerHints";
 import type { OnPreJoinErrorType } from "../../methods/utils/developerHints";
 import { MicrophoneNotice, useMicrophoneWatch } from "../../methods/utils/microphone";
@@ -4353,6 +4354,22 @@ const MediasfuWebinar: React.FC<MediasfuWebinarOptions> = ({
     updateIsMenuModalVisible(false);
     updateIsShareEventModalVisible(false);
     updateIsConfirmExitModalVisible(false);
+    // The room is over: the microphone, the camera and the screen share are released. Muted only, the device stays in use.
+    closeRoomConnections({
+      streams: [
+        localStream.current, localStreamAudio.current, localStreamVideo.current, localStreamScreen.current, virtualStream.current,
+        processedStream.current, segmentVideo.current, canvasStream.current, processedScreenStream.current,
+      ],
+      producers: [
+        audioProducer.current, localAudioProducer.current, videoProducer.current, localVideoProducer.current,
+        screenProducer.current, localScreenProducer.current, screenAudioProducer.current,
+      ],
+      transports: [
+        producerTransport.current, localProducerTransport.current,
+        ...consumerTransports.current.map((one) => one?.consumerTransport),
+      ],
+      sockets: [],
+    });
     await disconnectAllSockets(consume_sockets.current);
     consume_sockets.current = [];
     consume_sockets.current = [];

@@ -123,3 +123,32 @@ describe('the app takes the room off the page', () => {
     expect(await stay({})).toEqual({ told: [], gone: false, silent: false });
   });
 });
+
+describe.each(rooms)('%s room: the call ends', (_name, Room) => {
+  test.each(['io server disconnect', 'transport close'])('%s: microphone, camera, screen share and transports are released', async (reason) => {
+    mockAnswer = () => new Promise(() => undefined);
+    const heard: Record<string, Array<(why: string) => unknown>> = {};
+    const room = { ...socket(), on: (event: string, run: any) => { (heard[event] ||= []).push(run); } };
+    const names = ['updateLocalStream', 'updateLocalStreamAudio', 'updateLocalStreamVideo', 'updateLocalStreamScreen'];
+    const stops = names.map(() => jest.fn()); const transport = { close: jest.fn() }; const producer = { close: jest.fn(), pause: jest.fn() };
+    let bag: any; let tree: any;
+    const Start = ({ parameters }: any) => {
+      React.useEffect(() => { parameters.updateSocket(room); parameters.updateApiUserName('p12345678'); parameters.updateApiToken('a'.repeat(64));
+        parameters.updateLink('https://media.mediasfu.com'); parameters.updateRoomName('p12345678'); parameters.updateMember('ava'); parameters.updateValidated(true); }, []);
+      return null;
+    };
+    tree = render(<Room returnUI={false} PrejoinPage={Start} noUIPreJoinOptions={join} onRoomEnded={() => {}} sourceParameters={{}} updateSourceParameters={(next: any) => { bag = next; }} />);
+    await waitFor(() => expect(bag?.updateLocalStreamAudio).toBeInstanceOf(Function));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+    expect(heard.disconnect?.length).toBeGreaterThan(0);
+    await act(async () => {
+      names.forEach((name, i) => bag[name]({ getTracks: () => [{ stop: stops[i] }], getAudioTracks: () => [], getVideoTracks: () => [] }));
+      bag.updateProducerTransport(transport); bag.updateAudioProducer(producer); bag.updateConsumerTransports([{ consumerTransport: transport, consumer: {} }]);
+    });
+    expect(stops.map((stop) => stop.mock.calls.length)).toEqual([0, 0, 0, 0]);
+    await act(async () => { heard.disconnect.forEach((run) => run(reason)); await new Promise((resolve) => setTimeout(resolve, 3000)); });
+    expect(stops.map((stop) => stop.mock.calls.length > 0)).toEqual([true, true, true, true]);
+    expect([transport.close.mock.calls.length, producer.close.mock.calls.length]).toEqual([2, 1]);
+    await act(async () => tree.unmount());
+  });
+});

@@ -1,4 +1,4 @@
-import { isDemo, isGivenUp, notSent, waitForDevice, wasSent } from './sendOutcome';
+import { isDemo, isGivenUp, notSent, waitForDevice, wasSent, watchCamera } from './sendOutcome';
 import { Device, Producer, ProducerOptions, RtpCodecCapability } from "mediasoup-client/lib/types";
 import { Socket } from "socket.io-client";
 import { ConnectSendTransportVideoParameters, Participant, ShowAlert, CreateSendTransportParameters, ReorderStreamsParameters, SleepType, CreateSendTransportType, ConnectSendTransportVideoType, ReorderStreamsType, HParamsType, VParamsType } from "../@types/types";
@@ -336,6 +336,7 @@ export const streamSuccessVideo = async ({
       notSent({ kind: 'video', track: videoTracked, stream: localStream, told, showAlert });
       return;
     }
+    watchCamera({ camera: stream.getVideoTracks()[0], parameters });
 
     videoAlreadyOn = true;
     updateVideoAlreadyOn(videoAlreadyOn);

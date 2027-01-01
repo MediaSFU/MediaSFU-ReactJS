@@ -3,6 +3,8 @@
 No change is needed in your app, unless it asks for more than 5 people and counts on phone access: then name it, see below.
 
 - **Rooms for more than 5 people get all their places.** A room with phone access has up to 5, so the one-line room and the form ask for a larger one without it. For phone access, say so: `<MediasfuRoom newRoom={{ supportSIP: true }} />`. For up to 5 people your account's own setting counts, as before.
+- **A camera that stops by itself goes off for everybody,** for example when it is unplugged. Its owner is told and can turn it on again.
+- **Turning the phone or changing the window's size keeps your own screens in the call.**
 - **A camera or shared screen now also appears when it arrives very early.**
 - **In separate groups you hear your own group from the first moment,** also when groups begin or change quickly.
 - **Changing the microphone often costs nothing:** the level of the one before is no longer measured.

@@ -61,3 +61,25 @@ export const notSent = ({ kind, track, stream, told, stop = true, showAlert }: {
   }
   if (!told) showAlert?.({ message: MESSAGES[kind], type: 'danger', duration: 4000 });
 };
+
+/**
+ * A camera can end without the button: it was unplugged, its permission was withdrawn, or another app took it. It is then
+ * switched off for everybody, as the button does, and its owner is told. Our own `stop()` raises no "ended".
+ */
+export const watchCamera = ({ camera, parameters, wait = 300 }: {
+  camera?: MediaStreamTrack | null;
+  parameters: any;
+  /** A change of camera in the same moment settles first. */
+  wait?: number;
+}): void => {
+  camera?.addEventListener?.('ended', () => {
+    setTimeout(async () => {
+      const room = live(parameters);
+      // Off already, or another camera in its place: nothing to do.
+      if (!room.videoAlreadyOn || room.localStreamVideo?.getVideoTracks?.()[0] !== camera) return;
+      room.updateVideoAlreadyOn(false);
+      await room.disconnectSendTransportVideo?.({ parameters: { ...room, videoAlreadyOn: false } });
+      room.showAlert?.({ message: 'Your camera was disconnected. Check it, then turn it on again.', type: 'danger', duration: 5000 });
+    }, wait);
+  }, { once: true });
+};

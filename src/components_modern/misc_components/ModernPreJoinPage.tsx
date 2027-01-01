@@ -10,6 +10,7 @@
  * @module ModernPreJoinPage
  */
 
+import { phoneAccess } from '../../methods/utils/phoneAccess';
 import { hintHeadlessStart, reportPreJoinError } from '../../methods/utils/developerHints';
 import type { OnPreJoinErrorType } from '../../methods/utils/developerHints';
 import React, { useState, useEffect, useRef, useCallback, CSSProperties } from 'react';
@@ -69,7 +70,7 @@ export interface ModernPreJoinPageOptions {
   createMediaSFURoom?: CreateRoomOnMediaSFUType;
   joinMediaSFURoom?: JoinRoomOnMediaSFUType;
   /** What the form starts with. With a `meetingID` it opens on Join; the person can still change everything. */
-  prefill?: { meetingID?: string; userName?: string; eventType?: string; duration?: number; capacity?: number };
+  prefill?: { meetingID?: string; userName?: string; eventType?: string; duration?: number; capacity?: number; supportSIP?: boolean };
   /** Show `imgSrc` as it is, wide logos too, not inside the round frame. */
   plainLogo?: boolean;
   // Modern UI props
@@ -388,6 +389,7 @@ const ModernPreJoinPage: React.FC<ModernPreJoinPageOptions> = ({
         action: 'create',
         duration: durationInt,
         capacity: capacityInt,
+        ...phoneAccess(capacityInt, prefill?.supportSIP),
         eventType: eventType as 'chat' | 'broadcast' | 'webinar' | 'conference',
         userName: name,
         recordOnly: false,

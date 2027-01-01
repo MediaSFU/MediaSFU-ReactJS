@@ -1,3 +1,4 @@
+import { phoneAccess } from "../../methods/utils/phoneAccess";
 import { hintHeadlessStart, reportPreJoinError } from '../../methods/utils/developerHints';
 import type { OnPreJoinErrorType } from '../../methods/utils/developerHints';
 import React, { useState, useRef, useEffect, useCallback } from "react";
@@ -653,6 +654,7 @@ const PreJoinPage: React.FC<PreJoinPageOptions> = ({
         action: "create",
         duration: parseInt(duration),
         capacity: parseInt(capacity),
+        ...phoneAccess(parseInt(capacity)),
         eventType: eventType as "chat" | "broadcast" | "webinar" | "conference",
         userName: name,
         recordOnly: false,

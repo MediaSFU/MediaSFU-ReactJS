@@ -40,7 +40,7 @@ describe('MediasfuRoom', () => {
 
   test('without a room it creates one of the kind the preset says', () => {
     render(<MediasfuRoom server="/api/mediasfu" name="ava" preset="webinar" newRoom={{ duration: 30 }} />);
-    expect(mockPages[0].noUIPreJoinOptions).toEqual({ action: 'create', userName: 'ava', duration: 30, capacity: 10, eventType: 'webinar' });
+    expect(mockPages[0].noUIPreJoinOptions).toEqual({ action: 'create', userName: 'ava', duration: 30, capacity: 10, supportSIP: false, eventType: 'webinar' });
   });
 
   test('without a name it shows the form, filled with what is known', () => {

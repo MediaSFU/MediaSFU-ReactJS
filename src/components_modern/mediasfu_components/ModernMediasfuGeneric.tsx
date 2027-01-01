@@ -3722,7 +3722,7 @@ const ModernMediasfuGeneric: React.FC<ModernMediasfuGenericOptions> = ({
     try {
       if (sourceParameters !== null) {
         sourceParameters = now;
-        publishSourceParameters(sourceParameters);
+        publishSourceParameters(now);
       }
     } catch {
       // Do nothing

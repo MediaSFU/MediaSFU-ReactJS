@@ -2901,7 +2901,7 @@ const MediasfuGeneric: React.FC<MediasfuGenericOptions> = ({
       if (sourceParameters !== null) {
         sourceParameters = now;
         if (updateSourceParameters){
-          updateSourceParameters(sourceParameters);
+          updateSourceParameters(now);
         }
       }
     } catch {

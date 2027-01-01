@@ -2750,7 +2750,7 @@ const MediasfuConference: React.FC<MediasfuConferenceOptions> = ({
       if (sourceParameters !== null) {
         sourceParameters = now;
         if (updateSourceParameters) {
-          updateSourceParameters(sourceParameters);
+          updateSourceParameters(now);
         }
       }
     } catch {

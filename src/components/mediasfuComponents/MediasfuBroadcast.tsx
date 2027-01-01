@@ -2553,7 +2553,7 @@ const MediasfuBroadcast: React.FC<MediasfuBroadcastOptions> = ({
       if (sourceParameters !== null) {
         sourceParameters = now;
         if (updateSourceParameters) {
-          updateSourceParameters(sourceParameters);
+          updateSourceParameters(now);
         }
       }
     } catch {

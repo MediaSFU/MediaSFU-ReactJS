@@ -2516,7 +2516,7 @@ const MediasfuChat: React.FC<MediasfuChatOptions> = ({
       if (sourceParameters !== null) {
         sourceParameters = now;
         if (updateSourceParameters) {
-          updateSourceParameters(sourceParameters);
+          updateSourceParameters(now);
         }
       }
     } catch {

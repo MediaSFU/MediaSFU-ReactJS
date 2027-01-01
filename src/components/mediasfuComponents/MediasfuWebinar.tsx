@@ -2748,7 +2748,7 @@ const MediasfuWebinar: React.FC<MediasfuWebinarOptions> = ({
       if (sourceParameters !== null) {
         sourceParameters = now;
         if (updateSourceParameters) {
-          updateSourceParameters(sourceParameters);
+          updateSourceParameters(now);
         }
       }
     } catch {

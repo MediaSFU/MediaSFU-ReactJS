@@ -145,10 +145,18 @@ describe.each(rooms)('%s room: the call ends', (_name, Room) => {
       names.forEach((name, i) => bag[name]({ getTracks: () => [{ stop: stops[i] }], getAudioTracks: () => [], getVideoTracks: () => [] }));
       bag.updateProducerTransport(transport); bag.updateAudioProducer(producer); bag.updateConsumerTransports([{ consumerTransport: transport, consumer: {} }]);
     });
+    // Separate groups begin and end: the call goes on, so nothing is released.
+    for (const status of ['started', 'ended']) {
+      await act(async () => { for (const run of heard.breakoutRoomUpdated ?? []) await Promise.resolve(run({ forHost: false, newRoom: 1, members: [], breakoutRooms: [], status } as never)).catch(() => undefined); });
+    }
     expect(stops.map((stop) => stop.mock.calls.length)).toEqual([0, 0, 0, 0]);
     await act(async () => { heard.disconnect.forEach((run) => run(reason)); await new Promise((resolve) => setTimeout(resolve, 3000)); });
     expect(stops.map((stop) => stop.mock.calls.length > 0)).toEqual([true, true, true, true]);
     expect([transport.close.mock.calls.length, producer.close.mock.calls.length]).toEqual([2, 1]);
+    // Nothing of the old call is left, so the next one on the same page asks for a microphone of its own.
+    const now = bag.getUpdatedAllParams();
+    expect([now.localStream, now.localStreamAudio, now.localStreamVideo, now.audioProducer, now.producerTransport]).toEqual([null, null, null, null, null]);
+    expect([now.transportCreated, now.audioAlreadyOn, now.videoAlreadyOn, now.audioPaused]).toEqual([false, false, false, false]);
     await act(async () => tree.unmount());
   });
 });
